@@ -45,6 +45,8 @@ Thumbs.db
 
 # Claude Code
 .claude/settings.local.json
+.claude/projects/
+.claude/skills/
 
 # Test snapshots
 test_snapshots/
