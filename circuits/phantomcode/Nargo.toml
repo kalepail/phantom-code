@@ -1,0 +1,7 @@
+[package]
+name = "phantomcode"
+type = "bin"
+authors = ["PhantomCode"]
+compiler_version = ">=0.36.0"
+
+[dependencies]

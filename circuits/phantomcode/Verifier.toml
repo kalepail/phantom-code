@@ -1,0 +1,10 @@
+# PhantomCode Verifier inputs -- public inputs only
+#
+# Per-round on-chain entropy model.
+# The verifier does not know actual guesses or feedback (private inputs).
+
+guess_hashes = ["15234365532845021746772466582111842344107314253563311679725149604075872940690", "0", "0", "0", "0", "0", "0", "0", "0", "0"]
+round_entropies = ["42", "0", "0", "0", "0", "0", "0", "0", "0", "0"]
+num_rounds = 1
+won = true
+tier_max_guesses = 7
