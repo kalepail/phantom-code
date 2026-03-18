@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #0a0a0f;
+  --color-foreground: #e8e8ec;
+  --color-muted: #6e6e82;
+  --color-muted-foreground: #8888a0;
+  --color-faint: #4e4e66;
+  --color-surface: #16161f;
+  --color-surface-2: rgba(255, 255, 255, 0.07);
+  --color-border: #2a2a3a;
+  --color-border-bright: rgba(255, 255, 255, 0.18);
+  --color-primary: #4af0c0;
+  --color-primary-dim: rgba(74, 240, 192, 0.15);
+  --color-primary-glow: rgba(74, 240, 192, 0.3);
+  --color-seal: #4af0c0;
+  --color-echo: #f0c84a;
+  --color-miss: #2a2a3a;
+  --color-miss-text: #5a5a72;
+  --color-danger: #ff4466;
+  --color-danger-dim: rgba(255, 68, 102, 0.15);
+  --color-profit: #4af0c0;
+  --color-loss: #ff4466;
+  --font-display: "JetBrains Mono", monospace;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+body {
+  font-family: var(--font-mono);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  min-height: 100dvh;
+}
+
+/* Background grid pattern */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(74, 240, 192, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(74, 240, 192, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: -1;
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(74, 240, 192, 0.06) 0%, transparent 60%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Animations */
+@keyframes row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes seal-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px var(--color-primary-glow));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px var(--color-primary-glow));
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-row-enter {
+  animation: row-enter 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-seal-pop {
+  animation: seal-pop 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-shake {
+  animation: shake 0.3s ease-out;
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Commit animation phases */
+@keyframes commit-progress {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+
+@keyframes commit-pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes peg-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotateY(90deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.15) rotateY(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotateY(0deg);
+  }
+}
+
+.animate-commit-pulse {
+  animation: commit-pulse 1.5s ease-in-out infinite;
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(74, 240, 192, 0.08) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 2s ease-in-out infinite;
+}
+
+.animate-peg-reveal {
+  animation: peg-reveal 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Safe area for notched phones */
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  .safe-bottom {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+}

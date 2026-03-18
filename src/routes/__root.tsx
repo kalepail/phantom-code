@@ -1,0 +1,20 @@
+import { Outlet, useRouterState } from "@tanstack/react-router";
+import Header from "@/components/layout/Header";
+import BottomNav from "@/components/layout/BottomNav";
+import { useGameContext } from "@/lib/game-context";
+
+export default function RootLayout() {
+  const { displayBalance } = useGameContext();
+  const routerState = useRouterState();
+  const isGameScreen = routerState.location.pathname.startsWith("/play/");
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col">
+      {!isGameScreen && <Header balance={displayBalance} />}
+      <main className="flex-1">
+        <Outlet />
+      </main>
+      {!isGameScreen && <BottomNav />}
+    </div>
+  );
+}
