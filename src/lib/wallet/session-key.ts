@@ -3,8 +3,8 @@
  *
  * Ephemeral ed25519 keypairs stored in localStorage that sign game
  * transactions silently (no passkey popup). One initial passkey
- * approval creates an on-chain context rule; subsequent game
- * transactions sign with the ed25519 key.
+ * approval creates an on-chain context rule; subsequent enables
+ * swap the signer on the existing rule (one passkey popup each time).
  */
 
 import {
@@ -29,6 +29,8 @@ export interface SessionKeyData {
   rawPublicKey: string; // hex 32-byte ed25519 public key
   contextRuleId: number; // on-chain rule ID
   expiryLedger: number; // validUntil ledger
+  contractId: string; // phantom contract ID this rule is scoped to
+  ed25519VerifierAddress: string; // verifier contract used
   createdAt: number; // Date.now() when created
 }
 
@@ -36,6 +38,7 @@ export interface SessionKeyData {
 
 const STORAGE_KEY = "phantom-session-key";
 const DEFAULT_EXPIRY_LEDGERS = 120_960; // ~7 days at 5s/ledger
+const SIGNATURE_EXPIRATION_LEDGERS = 720; // ~1 hour for per-tx signatures
 
 // ─── localStorage helpers ────────────────────────────────────────────
 
@@ -55,6 +58,20 @@ export function saveSessionKey(data: SessionKeyData): void {
 
 export function clearSessionKey(): void {
   localStorage.removeItem(STORAGE_KEY);
+}
+
+// ─── Staleness detection ─────────────────────────────────────────────
+
+/** Returns true if stored session key targets a different contract than current config. */
+export function isSessionKeyStale(
+  data: SessionKeyData,
+  currentContractId: string,
+  currentVerifierAddress: string,
+): boolean {
+  return (
+    data.contractId !== currentContractId ||
+    data.ed25519VerifierAddress !== currentVerifierAddress
+  );
 }
 
 // ─── Expiry ──────────────────────────────────────────────────────────
@@ -80,6 +97,15 @@ export function generateSessionKeypair() {
   };
 }
 
+// ─── Build signer from stored data ───────────────────────────────────
+
+function buildSigner(ed25519VerifierAddress: string, rawPubKeyHex: string) {
+  const pubKeyBytes = new Uint8Array(
+    rawPubKeyHex.match(/.{2}/g)!.map((h) => parseInt(h, 16)),
+  );
+  return createEd25519Signer(ed25519VerifierAddress, pubKeyBytes);
+}
+
 // ─── Context rule creation (one passkey popup) ───────────────────────
 
 export async function createSessionKeyRule(
@@ -103,16 +129,47 @@ export async function createSessionKeyRule(
     expiryLedger,
   );
 
-  // signAndSend triggers the passkey popup
   const result = await kit.signAndSubmit(tx);
   if (!result.hash) {
     throw new Error("Failed to create session key rule");
   }
 
-  // Extract rule ID from the transaction result
-  const contextRuleId = extractContextRuleId(result as unknown as Record<string, unknown>);
+  const contextRuleId = extractContextRuleId(
+    result as unknown as Record<string, unknown>,
+  );
 
   return { contextRuleId, expiryLedger };
+}
+
+// ─── Swap signer on existing rule (one passkey popup) ────────────────
+
+export async function swapSessionKeySigner(
+  contextRuleId: number,
+  ed25519VerifierAddress: string,
+  oldRawPubKeyHex: string,
+  newRawPublicKey: Uint8Array,
+): Promise<void> {
+  const kit = getKit();
+  if (!kit) throw new Error("Wallet kit not initialized");
+
+  // Remove old signer
+  const oldSigner = buildSigner(ed25519VerifierAddress, oldRawPubKeyHex);
+  try {
+    const removeTx = await kit.signers.remove(contextRuleId, oldSigner);
+    await kit.signAndSubmit(removeTx);
+  } catch {
+    // Old signer may already be gone — continue
+  }
+
+  // Add new signer via wallet client directly
+  // (kit.signers only exposes addPasskey/addDelegated, not generic External)
+  if (!kit.wallet) throw new Error("Wallet not connected");
+  const newSigner = createEd25519Signer(ed25519VerifierAddress, newRawPublicKey);
+  const addTx = await kit.wallet.add_signer({
+    context_rule_id: contextRuleId,
+    signer: newSigner,
+  });
+  await kit.signAndSubmit(addTx);
 }
 
 // ─── Context rule refresh (one passkey popup) ────────────────────────
@@ -131,7 +188,6 @@ export async function refreshSessionKeyRule(
     await kit.signAndSubmit(tx);
     return { expiryLedger };
   } catch (e) {
-    // If the rule was removed on-chain, we need to create a new one
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("not found") || msg.includes("does not exist")) {
       throw new Error("RULE_REMOVED");
@@ -157,14 +213,6 @@ export async function removeSessionKeyRule(
 }
 
 // ─── Auth entry signing with ed25519 ─────────────────────────────────
-//
-// Mirrors webauthn-ops.js signAuthEntry():
-// 1. Clone entry, set signatureExpirationLedger
-// 2. Build HashIdPreimage.envelopeTypeSorobanAuthorization
-// 3. payload = hash(preimage.toXDR())
-// 4. signature = keypair.sign(payload)
-// 5. Build signer key + sig data
-// 6. Set on credentials.signature()
 
 function signAuthEntryWithEd25519(
   entry: xdr.SorobanAuthorizationEntry,
@@ -174,17 +222,13 @@ function signAuthEntryWithEd25519(
   rawPubKey: Uint8Array,
   expirationLedger: number,
 ): xdr.SorobanAuthorizationEntry {
-  // Clone entry
   const normalizedEntry = xdr.SorobanAuthorizationEntry.fromXDR(
     entry.toXDR(),
   );
 
   const credentials = normalizedEntry.credentials().address();
-
-  // Set expiration
   credentials.signatureExpirationLedger(expirationLedger);
 
-  // Build preimage (same as webauthn-ops.js)
   const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
     new xdr.HashIdPreimageSorobanAuthorization({
       networkId: hash(new TextEncoder().encode(networkPassphrase)),
@@ -195,11 +239,9 @@ function signAuthEntryWithEd25519(
   );
 
   const payload = hash(preimage.toXDR());
-
-  // Sign with ed25519 keypair (64-byte signature)
   const signature = keypair.sign(payload);
 
-  // Build signer key: Vec["External", Address, Bytes(pubkey)]
+  // Signer key: Vec["External", Address(verifier), Bytes(32-byte pubkey)]
   const signerKey = xdr.ScVal.scvVec([
     xdr.ScVal.scvSymbol("External"),
     xdr.ScVal.scvAddress(
@@ -208,19 +250,15 @@ function signAuthEntryWithEd25519(
     xdr.ScVal.scvBytes(rawPubKey),
   ]);
 
-  // Build sig data: BytesN<64> encoded as ScVal then wrapped in scvBytes
-  // The smart account extracts the bytes from the val and passes them
-  // to the verifier's verify() as sig_data: BytesN<64>
+  // Sig data: XDR-encoded ScVal wrapping the 64-byte signature
   const sigDataScVal = xdr.ScVal.scvBytes(signature);
-  const sigDataXdrBytes = sigDataScVal.toXDR();
-  const sigVal = xdr.ScVal.scvBytes(sigDataXdrBytes);
+  const sigVal = xdr.ScVal.scvBytes(sigDataScVal.toXDR());
 
   const scMapEntry = new xdr.ScMapEntry({
     key: signerKey,
     val: sigVal,
   });
 
-  // Set on credentials.signature() — same pattern as webauthn-ops.js
   const currentSig = credentials.signature();
   if (currentSig.switch().name === "scvVoid") {
     credentials.signature(
@@ -230,7 +268,6 @@ function signAuthEntryWithEd25519(
     currentSig.vec()?.[0].map()?.push(scMapEntry);
   }
 
-  // Sort signature map if multiple signers
   const sigMap = credentials.signature().vec()?.[0].map();
   if (sigMap && sigMap.length > 1) {
     sigMap.sort((a, b) => {
@@ -243,9 +280,7 @@ function signAuthEntryWithEd25519(
   return normalizedEntry;
 }
 
-// ─── Full signTx replacement ─────────────────────────────────────────
-
-const SIGNATURE_EXPIRATION_LEDGERS = 720; // ~1 hour, matches SAK default
+// ─── Full signTx ─────────────────────────────────────────────────────
 
 export async function signTxWithSessionKey(
   txXdr: string,
@@ -257,7 +292,6 @@ export async function signTxWithSessionKey(
   const keypair = Keypair.fromSecret(sessionData.secretKey);
   const rawPubKey = keypair.rawPublicKey();
 
-  // Fetch current ledger for signature expiration (must be short-lived, not rule expiry)
   const currentLedger = await fetchCurrentLedger(rpcUrl);
   const sigExpiration = currentLedger + SIGNATURE_EXPIRATION_LEDGERS;
 
@@ -298,7 +332,6 @@ export async function signTxWithSessionKey(
 // ─── Helpers ─────────────────────────────────────────────────────────
 
 function getExpiryLedgers(): number {
-  // Allow override for testing
   const override =
     typeof window !== "undefined"
       ? (window as unknown as Record<string, unknown>).__SESSION_KEY_EXPIRY_LEDGERS__
@@ -310,16 +343,12 @@ function getExpiryLedgers(): number {
 function extractContextRuleId(
   result: Record<string, unknown>,
 ): number {
-  // The context rule ID is returned as the result value of add_context_rule.
-  // It's nested in the transaction result. We try to extract it.
-  // If we can't extract it, we search for the rule on-chain.
   try {
     const rv = result.returnValue;
     if (rv && typeof rv === "object" && "id" in (rv as Record<string, unknown>)) {
       return (rv as { id: number }).id;
     }
 
-    // Try parsing as XDR ScVal if it's a string
     if (typeof rv === "string") {
       const scVal = xdr.ScVal.fromXDR(rv, "base64");
       const map = scVal.map();
@@ -338,9 +367,6 @@ function extractContextRuleId(
     // Fall through
   }
 
-  // Fallback: search for the rule on-chain
-  // This is async but we need a sync return. Use a sentinel
-  // and let the caller update it after verifying.
   console.warn(
     "Could not extract context rule ID from result, using 0 as placeholder",
   );

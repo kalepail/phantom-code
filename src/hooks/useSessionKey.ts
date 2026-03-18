@@ -3,6 +3,12 @@
  *
  * Provides status tracking, enable/disable/refresh controls,
  * and a signTx function that signs silently with the session key.
+ *
+ * On re-enable: swaps the signer on the existing context rule
+ * instead of creating a new rule (avoids orphaned rules on-chain).
+ *
+ * On config change (redeployed contract): auto-detects stale
+ * localStorage and resets to "none".
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -12,8 +18,10 @@ import {
   saveSessionKey,
   clearSessionKey,
   isSessionKeyExpired,
+  isSessionKeyStale,
   generateSessionKeypair,
   createSessionKeyRule,
+  swapSessionKeySigner,
   refreshSessionKeyRule,
   removeSessionKeyRule,
   signTxWithSessionKey,
@@ -45,14 +53,24 @@ export function useSessionKey(): UseSessionKeyReturn {
   const currentLedgerRef = useRef<number>(0);
   const pollRef = useRef<ReturnType<typeof setInterval>>(undefined);
 
-  // Load from localStorage on mount
+  // Load from localStorage on mount + detect stale keys
   useEffect(() => {
     const stored = loadSessionKey();
-    if (stored) {
-      setSessionData(stored);
-      setStatus("loading");
+    if (!stored) return;
+
+    // Auto-clear if contract or verifier changed (redeployed)
+    if (
+      config?.phantomContractId &&
+      config?.ed25519VerifierAddress &&
+      isSessionKeyStale(stored, config.phantomContractId, config.ed25519VerifierAddress)
+    ) {
+      clearSessionKey();
+      return;
     }
-  }, []);
+
+    setSessionData(stored);
+    setStatus("loading");
+  }, [config?.phantomContractId, config?.ed25519VerifierAddress]);
 
   // Poll current ledger to detect expiry
   useEffect(() => {
@@ -95,21 +113,45 @@ export function useSessionKey(): UseSessionKeyReturn {
 
     setStatus("loading");
     try {
-      // Fetch current ledger
       const currentLedger = await fetchCurrentLedger(config.rpcUrl);
       currentLedgerRef.current = currentLedger;
 
-      // Generate keypair
       const { secretKey, publicKey, rawPublicKey, keypair } =
         generateSessionKeypair();
 
-      // Create context rule (passkey popup)
-      const { contextRuleId, expiryLedger } = await createSessionKeyRule(
-        config.ed25519VerifierAddress,
-        config.phantomContractId,
-        keypair.rawPublicKey(),
-        currentLedger,
-      );
+      const existing = sessionData ?? loadSessionKey();
+
+      let contextRuleId: number;
+      let expiryLedger: number;
+
+      if (
+        existing &&
+        existing.contextRuleId > 0 &&
+        !isSessionKeyStale(existing, config.phantomContractId, config.ed25519VerifierAddress)
+      ) {
+        // Reuse existing rule — swap the signer (one passkey popup)
+        await swapSessionKeySigner(
+          existing.contextRuleId,
+          config.ed25519VerifierAddress,
+          existing.rawPublicKey,
+          keypair.rawPublicKey(),
+        );
+        contextRuleId = existing.contextRuleId;
+
+        // Refresh expiration while we're at it
+        const refreshed = await refreshSessionKeyRule(contextRuleId, currentLedger);
+        expiryLedger = refreshed.expiryLedger;
+      } else {
+        // No usable rule — create fresh (one passkey popup)
+        const created = await createSessionKeyRule(
+          config.ed25519VerifierAddress,
+          config.phantomContractId,
+          keypair.rawPublicKey(),
+          currentLedger,
+        );
+        contextRuleId = created.contextRuleId;
+        expiryLedger = created.expiryLedger;
+      }
 
       const data: SessionKeyData = {
         secretKey,
@@ -117,6 +159,8 @@ export function useSessionKey(): UseSessionKeyReturn {
         rawPublicKey,
         contextRuleId,
         expiryLedger,
+        contractId: config.phantomContractId,
+        ed25519VerifierAddress: config.ed25519VerifierAddress,
         createdAt: Date.now(),
       };
 
@@ -128,12 +172,11 @@ export function useSessionKey(): UseSessionKeyReturn {
       const remainingSecs = remainingLedgers * SECONDS_PER_LEDGER;
       setRemainingDays(Math.floor(remainingSecs / 86400));
     } catch (e) {
-      // Restore previous status
       const stored = loadSessionKey();
       setStatus(stored ? "expired" : "none");
       throw e;
     }
-  }, [config]);
+  }, [config, sessionData]);
 
   const refresh = useCallback(async () => {
     const stored = sessionData ?? loadSessionKey();
@@ -161,7 +204,6 @@ export function useSessionKey(): UseSessionKeyReturn {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg === "RULE_REMOVED") {
-        // Rule was removed on-chain — clear local data and let user re-enable
         clearSessionKey();
         setSessionData(null);
         setStatus("none");
