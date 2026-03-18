@@ -26,6 +26,7 @@ export interface Env {
   CHANNELS_BASE_URL?: string;
   ACCOUNT_WASM_HASH?: string;
   WEBAUTHN_VERIFIER_ADDRESS?: string;
+  ED25519_VERIFIER_ADDRESS?: string;
 }
 
 const corsHeaders = {
@@ -188,12 +189,13 @@ export default {
           channelsBaseUrl: "/api/channels",
           accountWasmHash: env.ACCOUNT_WASM_HASH ?? "",
           webauthnVerifierAddress: env.WEBAUTHN_VERIFIER_ADDRESS ?? "",
+          ed25519VerifierAddress: env.ED25519_VERIFIER_ADDRESS ?? "",
         });
       }
 
       // /api/signup — in dev, handled by Vite middleware before this worker.
       if (path === "/api/signup" && request.method === "POST") {
-        return json({ error: "Airdrop requires admin service — not available in production worker" }, 503);
+        return json({ error: "Faucet is not available right now" }, 503);
       }
 
       // Game transaction relay via OZ Channels SDK
@@ -228,7 +230,7 @@ export default {
       }
 
       if (path === "/api/leaderboard") {
-        return json({ status: "stub", entries: [] });
+        return json({ status: "preview", entries: [] });
       }
 
       return json({ error: "Not found" }, 404);

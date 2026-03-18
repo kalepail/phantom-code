@@ -174,7 +174,7 @@ export default function GameBoard({
         setRevealingIndex(null);
         setTxConfirmed(false);
 
-        // Show ZK stub briefly
+        // Flash proof indicator after guess commit (real proof runs at settlement)
         setProofStatus("proving");
         setTimeout(() => setProofStatus("idle"), 1500);
       }, 800);

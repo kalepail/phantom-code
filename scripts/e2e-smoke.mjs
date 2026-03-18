@@ -1419,6 +1419,39 @@ async function verifyNavigation(session, cdpPort, baseUrl, outputDir, summary) {
 }
 
 // ---------------------------------------------------------------------------
+// Test step: Session key UI (verify badge renders when wallet connected)
+// ---------------------------------------------------------------------------
+
+async function verifySessionKeyUI(session, cdpPort, outputDir, summary) {
+  log("Verifying session key UI...");
+
+  // The SessionKeyBadge should show "Quick Sign" when no session key is active
+  const hasQuickSign = evalInBrowser(
+    session,
+    cdpPort,
+    `document.body.innerText.includes("Quick Sign")`,
+  ) === "true";
+
+  // Or it may show "Session" if a key is already active
+  const hasSessionBadge = evalInBrowser(
+    session,
+    cdpPort,
+    `document.body.innerText.includes("Session")`,
+  ) === "true";
+
+  const badgeFound = hasQuickSign || hasSessionBadge;
+  summary.sessionKey.badgeFound = badgeFound;
+
+  if (badgeFound) {
+    log("  Session key badge found in header.");
+  } else {
+    log("  WARNING: Session key badge not found — ed25519 verifier may not be configured.");
+  }
+
+  await capturePageArtifacts(session, cdpPort, outputDir, "session-key-check");
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -1465,6 +1498,9 @@ async function main() {
     },
     results: {
       verified: false,
+    },
+    sessionKey: {
+      badgeFound: false,
     },
     navigation: {
       howToPlay: false,
@@ -1533,6 +1569,12 @@ async function main() {
         args.outputDir,
         summary,
       );
+    }
+
+    // Step 3b: Verify session key UI is present (if wallet connected)
+    if (!args.skipWallet) {
+      summary.lastStep = "session-key-check";
+      await verifySessionKeyUI(args.session, cdpPort, args.outputDir, summary);
     }
 
     // Step 4: Test game flow (start game, play guesses, reach results)

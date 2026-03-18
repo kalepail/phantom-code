@@ -1,11 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import WalletButton from "@/components/wallet/WalletButton";
+import SessionKeyBadge from "@/components/wallet/SessionKeyBadge";
+import { useWallet } from "@/hooks/useWallet";
 
 interface HeaderProps {
   balance: number | null;
 }
 
 export default function Header({ balance }: HeaderProps) {
+  const {
+    state,
+    sessionKeyStatus,
+    sessionKeyRemainingDays,
+    enableSessionKey,
+    refreshSessionKey,
+  } = useWallet();
+
   return (
     <header className="sticky top-0 z-40 flex items-center justify-between px-4 py-2 border-b border-border bg-background/80 backdrop-blur-sm">
       <Link to="/" className="flex items-center gap-2">
@@ -45,6 +55,14 @@ export default function Header({ balance }: HeaderProps) {
         </span>
       </Link>
       <div className="flex items-center gap-3">
+        {state.connected && (
+          <SessionKeyBadge
+            status={sessionKeyStatus}
+            remainingDays={sessionKeyRemainingDays}
+            onEnable={enableSessionKey}
+            onRefresh={refreshSessionKey}
+          />
+        )}
         <WalletButton balance={balance} />
       </div>
     </header>

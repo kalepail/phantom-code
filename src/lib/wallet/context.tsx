@@ -17,6 +17,11 @@ import {
   type SignedWalletTx,
 } from "./smart-account";
 import { useConfig } from "@/hooks/useConfig";
+import {
+  useSessionKey,
+  type SessionKeyStatus,
+} from "@/hooks/useSessionKey";
+import { clearSessionKey } from "./session-key";
 
 interface WalletContextType {
   state: WalletState;
@@ -26,12 +31,18 @@ interface WalletContextType {
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   signTx: (txXdr: string) => Promise<SignedWalletTx>;
+  sessionKeyStatus: SessionKeyStatus;
+  sessionKeyRemainingDays: number | null;
+  enableSessionKey: () => Promise<void>;
+  refreshSessionKey: () => Promise<void>;
+  disableSessionKey: () => Promise<void>;
 }
 
 const WalletContext = createContext<WalletContextType | null>(null);
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const { config } = useConfig();
+  const sessionKey = useSessionKey();
   const [state, setState] = useState<WalletState>({
     connected: false,
     address: null,
@@ -103,6 +114,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       await disconnectWalletSdk();
+      clearSessionKey();
       setState({ connected: false, address: null, credentialId: null });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -113,6 +125,26 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signTx = useCallback(async (txXdr: string): Promise<SignedWalletTx> => {
+    // Try session key first (no popup)
+    if (sessionKey.status === "active") {
+      try {
+        return sessionKey.signTx(txXdr);
+      } catch (e) {
+        console.warn("Session key signing failed, falling back to passkey:", e);
+        // Clear stale session key on auth-related failure
+        const msg = e instanceof Error ? e.message : String(e);
+        if (
+          msg.includes("auth") ||
+          msg.includes("invalid") ||
+          msg.includes("expired") ||
+          msg.includes("not found")
+        ) {
+          sessionKey.clear();
+        }
+      }
+    }
+
+    // Fallback to passkey signing
     setLoading(true);
     setError(null);
     try {
@@ -124,11 +156,24 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sessionKey]);
 
   return (
     <WalletContext.Provider
-      value={{ state, loading, error, create, connect, disconnect, signTx }}
+      value={{
+        state,
+        loading,
+        error,
+        create,
+        connect,
+        disconnect,
+        signTx,
+        sessionKeyStatus: sessionKey.status,
+        sessionKeyRemainingDays: sessionKey.remainingDays,
+        enableSessionKey: sessionKey.enable,
+        refreshSessionKey: sessionKey.refresh,
+        disableSessionKey: sessionKey.disable,
+      }}
     >
       {children}
     </WalletContext.Provider>

@@ -2,23 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useConfig } from "@/hooks/useConfig";
 import { useWallet } from "@/hooks/useWallet";
 import {
-  getVault,
   getPlayerStats,
   getTokenBalance,
-  type VaultState,
   type PlayerStats,
 } from "@/lib/stellar/contract";
-
-export function useVault() {
-  const { config } = useConfig();
-
-  return useQuery<VaultState | null>({
-    queryKey: ["vault"],
-    queryFn: () => (config ? getVault(config) : Promise.resolve(null)),
-    enabled: !!config?.phantomContractId,
-    refetchInterval: 15_000,
-  });
-}
 
 export function usePlayerStats() {
   const { config } = useConfig();

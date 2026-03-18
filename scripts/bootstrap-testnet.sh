@@ -90,29 +90,56 @@ echo "Step 3: Deploying phantom_game contract..."
 PHANTOM_CONTRACT_ID=$("$SCRIPT_DIR/deploy-testnet.sh" 2>&1 | tail -1)
 echo "  Contract: $PHANTOM_CONTRACT_ID"
 
-# ── Step 3b: Deploy stub verifier contract ───────────────────────────
+# ── Step 3b: Deploy UltraHonk ZK proof verifier ──────────────────────
 
 echo ""
-echo "Step 3b: Deploying stub verifier contract..."
-STUB_DIR="$ROOT_DIR/contracts/stub_verifier"
-cd "$STUB_DIR"
+echo "Step 3b: Deploying UltraHonk verifier contract..."
+VERIFIER_DIR="$ROOT_DIR/contracts/ultrahonk_verifier"
+cd "$VERIFIER_DIR"
 cargo build --release --target wasm32-unknown-unknown
 cd "$ROOT_DIR"
 
-STUB_WASM="$STUB_DIR/target/wasm32-unknown-unknown/release/stub_verifier.wasm"
-if stellar contract optimize --wasm "$STUB_WASM" 2>/dev/null; then
-  OPT_STUB="${STUB_WASM%.wasm}.optimized.wasm"
-  if [ -f "$OPT_STUB" ]; then
-    STUB_WASM="$OPT_STUB"
+VERIFIER_WASM="$VERIFIER_DIR/target/wasm32-unknown-unknown/release/ultrahonk_verifier.wasm"
+if stellar contract optimize --wasm "$VERIFIER_WASM" 2>/dev/null; then
+  OPT_VERIFIER="${VERIFIER_WASM%.wasm}.optimized.wasm"
+  if [ -f "$OPT_VERIFIER" ]; then
+    VERIFIER_WASM="$OPT_VERIFIER"
   fi
 fi
 
-STUB_VERIFIER_ID=$(stellar contract deploy \
-  --wasm "$STUB_WASM" \
+# Deploy with the circuit verification key (constructor arg)
+VK_HEX=$(xxd -p "$ROOT_DIR/circuits/phantomcode/target/vk/vk" | tr -d '\n')
+ULTRAHONK_VERIFIER_ID=$(stellar contract deploy \
+  --wasm "$VERIFIER_WASM" \
+  --source "$DEPLOYER" \
+  --network "$NETWORK" \
+  -- --vk_bytes "$VK_HEX" \
+  2>&1 | tail -1)
+echo "  UltraHonk Verifier: $ULTRAHONK_VERIFIER_ID"
+
+# ── Step 3c: Deploy ed25519 verifier contract ──────────────────────
+
+echo ""
+echo "Step 3c: Deploying ed25519 verifier contract..."
+ED25519_DIR="$ROOT_DIR/contracts/ed25519_verifier"
+cd "$ED25519_DIR"
+cargo build --release --target wasm32-unknown-unknown
+cd "$ROOT_DIR"
+
+ED25519_WASM="$ED25519_DIR/target/wasm32-unknown-unknown/release/ed25519_verifier.wasm"
+if stellar contract optimize --wasm "$ED25519_WASM" 2>/dev/null; then
+  OPT_ED25519="${ED25519_WASM%.wasm}.optimized.wasm"
+  if [ -f "$OPT_ED25519" ]; then
+    ED25519_WASM="$OPT_ED25519"
+  fi
+fi
+
+ED25519_VERIFIER_ID=$(stellar contract deploy \
+  --wasm "$ED25519_WASM" \
   --source "$DEPLOYER" \
   --network "$NETWORK" \
   2>&1 | tail -1)
-echo "  Stub Verifier: $STUB_VERIFIER_ID"
+echo "  Ed25519 Verifier: $ED25519_VERIFIER_ID"
 
 # ── Step 4: Set SAC admin to the game contract ──────────────────────
 # The game contract needs to be the SAC admin so it can mint signup bonuses.
@@ -133,8 +160,8 @@ echo "  SAC admin set to game contract"
 echo ""
 echo "Step 5: Initializing contract..."
 
-# Use the stub verifier deployed in step 3b, or override via env var.
-VERIFIER_ID="${VERIFIER_CONTRACT_ID:-$STUB_VERIFIER_ID}"
+# Use the UltraHonk verifier deployed in step 3b, or override via env var.
+VERIFIER_ID="${VERIFIER_CONTRACT_ID:-$ULTRAHONK_VERIFIER_ID}"
 
 stellar contract invoke \
   --id "$PHANTOM_CONTRACT_ID" \
@@ -147,6 +174,7 @@ stellar contract invoke \
     \"verifier_id\": \"$VERIFIER_ID\",
     \"max_exposure_bp\": $MAX_EXPOSURE_BP,
     \"timeout_ledgers\": $TIMEOUT_LEDGERS,
+    \"abandon_fee_bp\": 500,
     \"signup_bonus_amount\": \"$SIGNUP_BONUS_AMOUNT\",
     \"tier_novice\": {
       \"max_guesses\": 10,
@@ -169,45 +197,7 @@ stellar contract invoke \
   }"
 echo "  Contract initialized"
 
-# ── Step 6: Seed the vault ───────────────────────────────────────────
-
-echo ""
-echo "Step 6: Seeding vault with PHANTOM..."
-
-# Deployer needs a trustline for the PHANTOM asset before receiving tokens.
-echo "  Adding PHANTOM trustline for deployer..."
-UNSIGNED_XDR=$(stellar tx new change-trust \
-  --line "PHANTOM:$ISSUER_ADDRESS" \
-  --source-account "$DEPLOYER" \
-  --network "$NETWORK" \
-  --build-only 2>&1)
-SIGNED_XDR=$(stellar tx sign \
-  --sign-with-key "$DEPLOYER" \
-  --network "$NETWORK" \
-  "$UNSIGNED_XDR" 2>&1 | grep -v "^ℹ️" | grep -v "^$" | tail -1)
-stellar tx send --network "$NETWORK" "$SIGNED_XDR" >/dev/null 2>&1 || true
-echo "  Trustline established"
-
-# Claim signup bonus (mints PHANTOM to deployer via game contract)
-echo "  Claiming signup bonus for deployer..."
-stellar contract invoke \
-  --id "$PHANTOM_CONTRACT_ID" \
-  --source "$DEPLOYER" \
-  --network "$NETWORK" \
-  -- signup_bonus \
-  --player "$DEPLOYER_ADDRESS"
-
-# Deposit signup bonus into vault
-echo "  Depositing to vault..."
-stellar contract invoke \
-  --id "$PHANTOM_CONTRACT_ID" \
-  --source "$DEPLOYER" \
-  --network "$NETWORK" \
-  -- vault_deposit \
-  --depositor "$DEPLOYER_ADDRESS" \
-  --amount "$SIGNUP_BONUS_AMOUNT"
-
-echo "  Vault seeded with initial PHANTOM"
+# ── Step 6: (Vault seeding no longer needed — payouts are minted) ──
 
 # ── Step 7: Write .env files ─────────────────────────────────────────
 
@@ -235,6 +225,9 @@ VITE_PHANTOM_ASSET=$PHANTOM_ASSET
 VITE_ACCOUNT_WASM_HASH=${ACCOUNT_WASM_HASH:-}
 VITE_WEBAUTHN_VERIFIER_ADDRESS=${WEBAUTHN_VERIFIER_ADDRESS:-}
 
+# Ed25519 Session Key Verifier
+VITE_ED25519_VERIFIER_ADDRESS=$ED25519_VERIFIER_ID
+
 # Deployer (admin)
 VITE_ADMIN_ADDRESS=$DEPLOYER_ADDRESS
 EOF
@@ -252,6 +245,7 @@ PHANTOM_CONTRACT_ID=$PHANTOM_CONTRACT_ID
 PHANTOM_SAC_ID=$PHANTOM_SAC_ID
 ACCOUNT_WASM_HASH=${ACCOUNT_WASM_HASH:-}
 WEBAUTHN_VERIFIER_ADDRESS=${WEBAUTHN_VERIFIER_ADDRESS:-}
+ED25519_VERIFIER_ADDRESS=$ED25519_VERIFIER_ID
 EOF
 
 echo "  .dev.vars.testnet written"
@@ -274,18 +268,19 @@ echo "============================================"
 echo "  Testnet Bootstrap Complete!"
 echo "============================================"
 echo ""
-echo "  Contract:       $PHANTOM_CONTRACT_ID"
-echo "  PHANTOM SAC:    $PHANTOM_SAC_ID"
-echo "  PHANTOM Asset:  $PHANTOM_ASSET"
-echo "  Admin:          $DEPLOYER_ADDRESS"
-echo "  Stub Verifier:  $STUB_VERIFIER_ID"
-echo "  Verifier (cfg): $VERIFIER_ID"
+echo "  Contract:         $PHANTOM_CONTRACT_ID"
+echo "  PHANTOM SAC:      $PHANTOM_SAC_ID"
+echo "  PHANTOM Asset:    $PHANTOM_ASSET"
+echo "  Admin:            $DEPLOYER_ADDRESS"
+echo "  UltraHonk Verifier: $ULTRAHONK_VERIFIER_ID"
+echo "  Ed25519 Verifier: $ED25519_VERIFIER_ID"
+echo "  Verifier (cfg):   $VERIFIER_ID"
 echo ""
 echo "  Frontend env: .env.testnet"
 echo "  Worker env:   .dev.vars.testnet"
 echo ""
 echo "Next steps:"
-echo "  1. Set VITE_ACCOUNT_WASM_HASH and VITE_WEBAUTHN_VERIFIER_ADDRESS in .env.testnet"
-echo "  2. Deploy UltraHonk verifier contract and update VITE_VERIFIER_CONTRACT_ID"
+echo "  1. Copy .env.testnet to .env.local and .dev.vars.testnet to .dev.vars"
+echo "  2. Set VITE_ACCOUNT_WASM_HASH and VITE_WEBAUTHN_VERIFIER_ADDRESS (Smart Account Kit)"
 echo "  3. Start dev: pnpm dev"
 echo ""

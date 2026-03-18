@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Wallet, Loader2, LogOut, Copy, Check, ChevronDown } from "lucide-react";
+import { Wallet, Loader2, LogOut, Copy, Check, ChevronDown, Key, Trash2 } from "lucide-react";
 import { formatBalance } from "@/lib/utils";
 import { useWallet } from "@/hooks/useWallet";
 import { useConfig } from "@/hooks/useConfig";
@@ -37,7 +37,17 @@ interface WalletButtonProps {
 }
 
 export default function WalletButton({ balance }: WalletButtonProps) {
-  const { state, loading, error, create, connect, disconnect } = useWallet();
+  const {
+    state,
+    loading,
+    error,
+    create,
+    connect,
+    disconnect,
+    sessionKeyStatus,
+    enableSessionKey,
+    disableSessionKey,
+  } = useWallet();
   const { config, loading: configLoading } = useConfig();
   const { showToast } = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -160,6 +170,43 @@ export default function WalletButton({ balance }: WalletButtonProps) {
               {copied ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
               {copied ? "Copied!" : "Copy Address"}
             </button>
+            {sessionKeyStatus === "none" && (
+              <button
+                onClick={async () => {
+                  try {
+                    await enableSessionKey();
+                    showToast("Session key enabled!");
+                    setMenuOpen(false);
+                  } catch (e) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    if (!msg.includes("cancelled") && !msg.includes("NotAllowedError")) {
+                      showToast("Failed to enable session key", { variant: "error" });
+                    }
+                  }
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted transition hover:bg-surface hover:text-foreground"
+              >
+                <Key size={12} />
+                Enable Quick Sign
+              </button>
+            )}
+            {(sessionKeyStatus === "active" || sessionKeyStatus === "expired") && (
+              <button
+                onClick={async () => {
+                  try {
+                    await disableSessionKey();
+                    showToast("Session key removed");
+                    setMenuOpen(false);
+                  } catch {
+                    showToast("Failed to remove session key", { variant: "error" });
+                  }
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted transition hover:bg-surface hover:text-foreground"
+              >
+                <Trash2 size={12} />
+                Remove Session Key
+              </button>
+            )}
             <button
               onClick={() => {
                 disconnect();

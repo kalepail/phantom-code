@@ -117,26 +117,6 @@ export async function buildSignupBonusTx(
 
 // --- Read-only views ---
 
-export interface VaultState {
-  totalReserves: bigint;
-  activeExposure: bigint;
-  gamesActive: number;
-}
-
-export async function getVault(config: AppConfig): Promise<VaultState | null> {
-  if (!config.phantomContractId) return null;
-
-  const result = await contractRead(config, config.phantomContractId, "get_vault");
-  if (!result) return null;
-
-  const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
-  return {
-    totalReserves: BigInt(native.total_reserves as string),
-    activeExposure: BigInt(native.active_exposure as string),
-    gamesActive: Number(native.games_active),
-  };
-}
-
 export interface PlayerStats {
   gamesPlayed: number;
   wins: number;

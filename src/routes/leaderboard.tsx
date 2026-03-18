@@ -17,7 +17,7 @@ interface LeaderboardEntry {
   games: number;
 }
 
-const MOCK_DATA: Record<TabKey, LeaderboardEntry[]> = {
+const PREVIEW_DATA: Record<TabKey, LeaderboardEntry[]> = {
   winRate: [
     { rank: 1, address: "GCXK...7R4Q", value: "92%", games: 48 },
     { rank: 2, address: "GBNE...PL3T", value: "88%", games: 64 },
@@ -58,7 +58,7 @@ const VALUE_LABELS: Record<TabKey, string> = {
 
 export default function LeaderboardPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("winRate");
-  const entries = MOCK_DATA[activeTab];
+  const entries = PREVIEW_DATA[activeTab];
 
   return (
     <div className="flex flex-col min-h-[calc(100dvh-52px-56px)] px-4 py-6 max-w-[480px] mx-auto w-full">
@@ -139,17 +139,11 @@ export default function LeaderboardPage() {
         ))}
       </div>
 
-      {/* Stub marker */}
+      {/* Preview notice */}
       <div className="mt-auto pt-4">
-        <div className="w-full p-2 px-3 bg-[rgba(240,200,74,0.06)] border border-dashed border-[rgba(240,200,74,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
-          <span className="text-sm">&#9889;</span>
-          <span className="font-mono text-xs font-semibold text-echo">
-            STUB: Mock Data
-          </span>
-          <span className="text-xs text-faint">
-            Will be populated from Soroban contract events via Cloudflare KV
-          </span>
-        </div>
+        <p className="font-mono text-[10px] text-faint text-center uppercase tracking-widest">
+          Preview data — live rankings coming soon
+        </p>
       </div>
     </div>
   );

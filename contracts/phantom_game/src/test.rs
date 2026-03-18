@@ -149,9 +149,6 @@ fn test_start_game_novice() {
     let (env, client, admin, _contract_id, token_client, token_admin_client) = setup_env();
 
     // Fund vault generously
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
-
     // Create a player and fund them
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -178,9 +175,8 @@ fn test_start_game_novice() {
     let player_balance = token_client.balance(&player);
     assert_eq!(player_balance, 10_000_000_000 - 100_000_000);
 
-    // Verify vault exposure updated
+    // Verify vault tracking updated
     let vault = client.get_vault();
-    assert!(vault.active_exposure > 0);
     assert_eq!(vault.games_active, 1);
 }
 
@@ -188,8 +184,7 @@ fn test_start_game_novice() {
 fn test_start_game_standard() {
     let (env, client, admin, _, token_client, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -213,8 +208,7 @@ fn test_start_game_standard() {
 fn test_start_game_expert() {
     let (env, client, admin, _, token_client, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -238,8 +232,7 @@ fn test_start_game_expert() {
 fn test_wager_too_low() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &100_000_000_000);
-    client.vault_deposit(&admin, &100_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -257,8 +250,7 @@ fn test_wager_too_low() {
 fn test_wager_too_high() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &100_000_000_000);
@@ -276,8 +268,7 @@ fn test_wager_too_high() {
 fn test_submit_guess() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -303,8 +294,7 @@ fn test_submit_guess() {
 fn test_submit_multiple_guesses() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -341,8 +331,7 @@ fn test_submit_multiple_guesses() {
 fn test_submit_guess_max_rounds() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -366,8 +355,7 @@ fn test_submit_guess_max_rounds() {
 fn test_submit_guess_settled_game_fails() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -446,8 +434,7 @@ fn test_refund_abandoned() {
     let (env, client, admin, _, token_client, token_admin_client) = setup_env();
 
     // Fund vault
-    token_admin_client.mint(&admin, &100_000_000_000);
-    client.vault_deposit(&admin, &100_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -499,8 +486,6 @@ fn test_refund_abandoned() {
         max_entry_ttl: 10000,
     });
 
-    let vault_before = client.get_vault();
-
     client.refund_abandoned(&game_id);
 
     // Player gets wager back minus 5% abandonment fee
@@ -517,19 +502,15 @@ fn test_refund_abandoned() {
     let game = client.get_game(&game_id);
     assert!(game.settled);
 
-    // Vault exposure cleared, fee added to reserves
     let vault = client.get_vault();
-    assert_eq!(vault.active_exposure, 0);
     assert_eq!(vault.games_active, 0);
-    assert_eq!(vault.total_reserves, vault_before.total_reserves + fee);
 }
 
 #[test]
 fn test_refund_already_settled_fails() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &100_000_000_000);
-    client.vault_deposit(&admin, &100_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -587,8 +568,7 @@ fn test_get_stats_default() {
 fn test_game_id_increments() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &100_000_000_000);
@@ -607,8 +587,7 @@ fn test_multiple_games_exposure() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
     // Fund vault generously
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &100_000_000_000);
@@ -619,7 +598,6 @@ fn test_multiple_games_exposure() {
 
     let vault = client.get_vault();
     assert_eq!(vault.games_active, 2);
-    assert!(vault.active_exposure > 0);
 
     // Both games should be unsettled
     assert!(!client.get_game(&id1).settled);
@@ -627,31 +605,28 @@ fn test_multiple_games_exposure() {
 }
 
 #[test]
-fn test_insufficient_vault_rejects_game() {
-    let (env, client, admin, _, _, token_admin_client) = setup_env();
+fn test_start_game_no_vault_needed() {
+    let (env, client, _admin, _, _, token_admin_client) = setup_env();
 
-    // Fund vault with minimal amount
-    token_admin_client.mint(&admin, &1_000_000_000); // 100 PHANTOM
-    client.vault_deposit(&admin, &1_000_000_000);
-
+    // No vault funding — games work via mint-based payouts
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
 
-    // Expert tier with 200 PHANTOM wager needs significant vault coverage
-    let result = client.try_start_game(
+    // Expert tier works without any vault reserves
+    let game_id = client.start_game(
         &player,
         &Tier::Expert,
         &2_000_000_000, // 200 PHANTOM
     );
-    assert!(result.is_err());
+    let game = client.get_game(&game_id);
+    assert_eq!(game.tier, Tier::Expert);
 }
 
 #[test]
 fn test_all_tiers_start_game() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &100_000_000_000);
@@ -754,8 +729,7 @@ fn test_get_config_before_init_fails() {
 fn test_submit_guess_and_round_data() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -801,8 +775,7 @@ fn test_settle_game_win() {
     let (env, client, admin, _, token_client, token_admin_client) = setup_env();
 
     // Fund vault generously
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -821,16 +794,11 @@ fn test_settle_game_win() {
     let game = client.get_game(&game_id);
     assert!(game.settled);
 
-    // Player should receive wager + net_profit
+    // Player should receive wager + net_profit (minted)
     let player_balance_after = token_client.balance(&player);
     assert!(player_balance_after > player_balance_before);
 
-    // Vault reserves should decrease by net_profit
     let vault_after = client.get_vault();
-    assert!(vault_after.total_reserves < vault_before.total_reserves);
-
-    // Exposure and games_active should decrease
-    assert!(vault_after.active_exposure < vault_before.active_exposure);
     assert_eq!(vault_after.games_active, vault_before.games_active - 1);
 
     // Stats should reflect the win
@@ -843,10 +811,9 @@ fn test_settle_game_win() {
 
 #[test]
 fn test_settle_game_loss() {
-    let (env, client, admin, _, token_client, token_admin_client) = setup_env();
+    let (env, client, _admin, _, token_client, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -865,19 +832,11 @@ fn test_settle_game_loss() {
     let game = client.get_game(&game_id);
     assert!(game.settled);
 
-    // Player balance should NOT change (no transfer on loss)
+    // Player balance should NOT change (wager stays in contract)
     let player_balance_after = token_client.balance(&player);
     assert_eq!(player_balance_after, player_balance_before);
 
-    // Vault reserves should INCREASE by the wager
     let vault_after = client.get_vault();
-    assert_eq!(
-        vault_after.total_reserves,
-        vault_before.total_reserves + wager
-    );
-
-    // Exposure and games_active should decrease
-    assert!(vault_after.active_exposure < vault_before.active_exposure);
     assert_eq!(vault_after.games_active, vault_before.games_active - 1);
 
     // Stats should reflect the loss
@@ -892,8 +851,7 @@ fn test_settle_game_loss() {
 fn test_settle_game_already_settled_fails() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -914,8 +872,7 @@ fn test_settle_game_already_settled_fails() {
 fn test_settle_game_invalid_num_rounds_fails() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -933,8 +890,7 @@ fn test_settle_game_invalid_num_rounds_fails() {
 fn test_settle_game_zero_rounds_fails() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -951,11 +907,7 @@ fn test_settle_game_zero_rounds_fails() {
 
 #[test]
 fn test_settle_game_win_payout_accounting() {
-    let (env, client, admin, contract_id, token_client, token_admin_client) = setup_env();
-
-    let vault_seed: i128 = 1_000_000_000_000;
-    token_admin_client.mint(&admin, &vault_seed);
-    client.vault_deposit(&admin, &vault_seed);
+    let (env, client, _admin, _contract_id, token_client, token_admin_client) = setup_env();
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -964,8 +916,8 @@ fn test_settle_game_win_payout_accounting() {
     // Use all 10 guesses (worst case Novice: 2x, 0% bonus => net_profit = wager)
     let game_id = start_and_play(&env, &client, &player, &Tier::Novice, wager, 10);
 
-    let player_balance_before = token_client.balance(&player);
-    let contract_balance_before = token_client.balance(&contract_id);
+    // After start_game, wager was burned from player
+    let player_balance_before_settle = token_client.balance(&player);
 
     let proof = Bytes::from_array(&env, &[0u8; 32]);
 
@@ -973,17 +925,10 @@ fn test_settle_game_win_payout_accounting() {
 
     // Novice worst case: basePayout=200M, bonus=0%, net_profit=100M
     let expected_net_profit: i128 = 100_000_000;
-    let expected_total_return = wager + expected_net_profit;
 
+    // Player gets wager + profit minted back
     let player_balance_after = token_client.balance(&player);
-    assert_eq!(player_balance_after, player_balance_before + expected_total_return);
-
-    let contract_balance_after = token_client.balance(&contract_id);
-    assert_eq!(contract_balance_after, contract_balance_before - expected_total_return);
-
-    // Vault reserves should decrease by net_profit
-    let vault = client.get_vault();
-    assert_eq!(vault.total_reserves, vault_seed - expected_net_profit);
+    assert_eq!(player_balance_after, player_balance_before_settle + wager + expected_net_profit);
 
     // Stats
     let stats = client.get_stats(&player);
@@ -992,11 +937,7 @@ fn test_settle_game_win_payout_accounting() {
 
 #[test]
 fn test_settle_game_loss_payout_accounting() {
-    let (env, client, admin, _, token_client, token_admin_client) = setup_env();
-
-    let vault_seed: i128 = 1_000_000_000_000;
-    token_admin_client.mint(&admin, &vault_seed);
-    client.vault_deposit(&admin, &vault_seed);
+    let (env, client, _admin, _, token_client, token_admin_client) = setup_env();
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -1010,24 +951,17 @@ fn test_settle_game_loss_payout_accounting() {
 
     client.settle_game(&game_id, &proof, &false, &10);
 
-    // Player balance unchanged
+    // Player balance unchanged (wager stays in contract)
     let player_balance_after = token_client.balance(&player);
     assert_eq!(player_balance_after, player_balance_before);
 
-    // Vault gains the wager
     let vault = client.get_vault();
-    assert_eq!(vault.total_reserves, vault_seed + wager);
-    assert_eq!(vault.active_exposure, 0);
     assert_eq!(vault.games_active, 0);
 }
 
 #[test]
 fn test_settle_game_expert_win_best_case() {
-    let (env, client, admin, _, token_client, token_admin_client) = setup_env();
-
-    let vault_seed: i128 = 1_000_000_000_000; // 100k PHANTOM
-    token_admin_client.mint(&admin, &vault_seed);
-    client.vault_deposit(&admin, &vault_seed);
+    let (env, client, _admin, _, token_client, token_admin_client) = setup_env();
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -1056,11 +990,7 @@ fn test_settle_game_expert_win_best_case() {
 
 #[test]
 fn test_settle_game_standard_mid_case() {
-    let (env, client, admin, _, token_client, token_admin_client) = setup_env();
-
-    let vault_seed: i128 = 1_000_000_000_000;
-    token_admin_client.mint(&admin, &vault_seed);
-    client.vault_deposit(&admin, &vault_seed);
+    let (env, client, _admin, _, token_client, token_admin_client) = setup_env();
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -1087,8 +1017,7 @@ fn test_settle_game_standard_mid_case() {
 fn test_settle_game_multiple_games_stats() {
     let (env, client, admin, _, _, token_admin_client) = setup_env();
 
-    token_admin_client.mint(&admin, &1_000_000_000_000);
-    client.vault_deposit(&admin, &1_000_000_000_000);
+    // No vault funding needed — payouts are minted
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &100_000_000_000);
@@ -1116,13 +1045,8 @@ fn test_settle_game_multiple_games_stats() {
 }
 
 #[test]
-fn test_refund_abandoned_fee_to_vault() {
-    let (env, client, admin, contract_id, token_client, token_admin_client) = setup_env();
-
-    // Fund vault
-    let vault_seed: i128 = 100_000_000_000;
-    token_admin_client.mint(&admin, &vault_seed);
-    client.vault_deposit(&admin, &vault_seed);
+fn test_refund_abandoned_accounting() {
+    let (env, client, _admin, _contract_id, token_client, token_admin_client) = setup_env();
 
     let player = Address::generate(&env);
     token_admin_client.mint(&player, &10_000_000_000);
@@ -1142,9 +1066,8 @@ fn test_refund_abandoned_fee_to_vault() {
     let wager: i128 = 100_000_000; // 10 PHANTOM Novice
     let game_id = client.start_game(&player, &Tier::Novice, &wager);
 
+    // After start, wager was burned from player
     let player_balance_after_start = token_client.balance(&player);
-    let contract_balance_after_start = token_client.balance(&contract_id);
-    let vault_after_start = client.get_vault();
 
     // Advance past timeout
     env.ledger().set(LedgerInfo {
@@ -1163,21 +1086,13 @@ fn test_refund_abandoned_fee_to_vault() {
     let fee = (wager * 500) / 10_000; // 5% = 5_000_000
     let refund_amount = wager - fee;   // 95_000_000
 
-    // Player gets wager minus fee
+    // Player gets refund minted (wager minus fee)
     let player_balance_after = token_client.balance(&player);
     assert_eq!(player_balance_after, player_balance_after_start + refund_amount);
 
-    // Contract retains the fee (sent back refund_amount, kept fee)
-    let contract_balance_after = token_client.balance(&contract_id);
-    assert_eq!(contract_balance_after, contract_balance_after_start - refund_amount);
-
-    // Vault reserves increase by exactly the fee amount
     let vault_after = client.get_vault();
-    assert_eq!(vault_after.total_reserves, vault_after_start.total_reserves + fee);
-    assert_eq!(vault_after.active_exposure, 0);
     assert_eq!(vault_after.games_active, 0);
 
-    // Verify the fee amount is correct (5% of 100_000_000 = 5_000_000)
     assert_eq!(fee, 5_000_000);
     assert_eq!(refund_amount, 95_000_000);
 }

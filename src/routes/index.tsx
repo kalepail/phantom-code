@@ -170,9 +170,10 @@ export default function LobbyPage() {
           How to Play
         </Button>
 
-        {/* Airdrop — testnet only, when connected */}
+        {/* Testnet faucet — claim free PHANTOM to play */}
         {walletState.connected && (
-          <button
+          <Button
+            variant="secondary"
             onClick={async () => {
               playSFX("tap");
               try {
@@ -181,7 +182,7 @@ export default function LobbyPage() {
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ address: walletState.address }),
                 });
-                const data = await res.json();
+                const data = (await res.json()) as { error?: string };
                 if (data.error) {
                   showToast(data.error, { variant: "error" });
                 } else {
@@ -191,10 +192,10 @@ export default function LobbyPage() {
                 showToast("Airdrop failed", { variant: "error" });
               }
             }}
-            className="w-full px-4 py-2.5 bg-surface border border-dashed border-echo/30 rounded-[10px] font-mono text-xs text-echo hover:bg-echo/5 transition"
+            className="w-full"
           >
-            Airdrop 1,000 PHANTOM (testnet)
-          </button>
+            Claim 1,000 PHANTOM
+          </Button>
         )}
 
         {/* Wallet hint — only when not connected */}

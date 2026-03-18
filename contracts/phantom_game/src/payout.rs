@@ -10,13 +10,11 @@ use crate::types::TierConfig;
 ///
 /// All multiplier math uses hundredths: 200 = 2x, 500 = 5x, 1000 = 10x.
 /// The result is the net profit (what the player earns on top of their wager return).
-/// Capped at max_exposure_bp/10_000 of vault_reserves.
+/// Payouts are minted, so no vault cap is needed.
 pub fn compute_payout(
     tier_config: &TierConfig,
     wager: i128,
     rounds_used: u32,
-    vault_reserves: i128,
-    max_exposure_bp: u32,
 ) -> i128 {
     let scale: i128 = 100;
 
@@ -35,16 +33,7 @@ pub fn compute_payout(
     let final_payout = (base_payout * (scale + bonus_pct)) / scale;
 
     // netProfit = finalPayout - wager
-    let net_profit = final_payout - wager;
-
-    // Cap at max_exposure_bp of vault reserves
-    let max_payout = (vault_reserves * max_exposure_bp as i128) / 10_000;
-
-    if net_profit > max_payout {
-        max_payout
-    } else {
-        net_profit
-    }
+    final_payout - wager
 }
 
 /// Compute the maximum potential payout for exposure tracking.
@@ -107,7 +96,7 @@ mod tests {
         // bonus_pct = 10 * (10 - 10) = 0
         // finalPayout = 200_000_000 * (100 + 0) / 100 = 200_000_000
         // netProfit = 200_000_000 - 100_000_000 = 100_000_000
-        let payout = compute_payout(&tier, 100_000_000, 10, 100_000_000_000_000, 500);
+        let payout = compute_payout(&tier, 100_000_000, 10);
         assert_eq!(payout, 100_000_000);
     }
 
@@ -119,7 +108,7 @@ mod tests {
         // bonus_pct = 10 * (10 - 1) = 90
         // finalPayout = 200_000_000 * (100 + 90) / 100 = 200_000_000 * 190 / 100 = 380_000_000
         // netProfit = 380_000_000 - 100_000_000 = 280_000_000
-        let payout = compute_payout(&tier, 100_000_000, 1, 100_000_000_000_000, 500);
+        let payout = compute_payout(&tier, 100_000_000, 1);
         assert_eq!(payout, 280_000_000);
     }
 
@@ -131,7 +120,7 @@ mod tests {
         // bonus_pct = 10 * (5 - 5) = 0
         // finalPayout = 20_000_000_000
         // netProfit = 20_000_000_000 - 2_000_000_000 = 18_000_000_000
-        let payout = compute_payout(&tier, 2_000_000_000, 5, 100_000_000_000_000, 500);
+        let payout = compute_payout(&tier, 2_000_000_000, 5);
         assert_eq!(payout, 18_000_000_000);
     }
 
@@ -143,16 +132,8 @@ mod tests {
         // bonus_pct = 10 * (5 - 1) = 40
         // finalPayout = 20_000_000_000 * (100 + 40) / 100 = 20_000_000_000 * 140 / 100 = 28_000_000_000
         // netProfit = 28_000_000_000 - 2_000_000_000 = 26_000_000_000
-        let payout = compute_payout(&tier, 2_000_000_000, 1, 100_000_000_000_000, 500);
+        let payout = compute_payout(&tier, 2_000_000_000, 1);
         assert_eq!(payout, 26_000_000_000);
-    }
-
-    #[test]
-    fn test_vault_cap() {
-        let tier = expert_config();
-        // Vault has only 1000 PHANTOM = 10_000_000_000, 5% cap = 500_000_000
-        let payout = compute_payout(&tier, 2_000_000_000, 1, 10_000_000_000, 500);
-        assert_eq!(payout, 500_000_000);
     }
 
     #[test]
@@ -163,7 +144,7 @@ mod tests {
         // bonus_pct = 10 * (7 - 4) = 30
         // finalPayout = 2_500_000_000 * (100 + 30) / 100 = 2_500_000_000 * 130 / 100 = 3_250_000_000
         // netProfit = 3_250_000_000 - 500_000_000 = 2_750_000_000
-        let payout = compute_payout(&tier, 500_000_000, 4, 100_000_000_000_000, 500);
+        let payout = compute_payout(&tier, 500_000_000, 4);
         assert_eq!(payout, 2_750_000_000);
     }
 
@@ -175,7 +156,7 @@ mod tests {
         // bonus_pct = 10 * (7 - 7) = 0
         // finalPayout = 2_500_000_000
         // netProfit = 2_500_000_000 - 500_000_000 = 2_000_000_000
-        let payout = compute_payout(&tier, 500_000_000, 7, 100_000_000_000_000, 500);
+        let payout = compute_payout(&tier, 500_000_000, 7);
         assert_eq!(payout, 2_000_000_000);
     }
 
@@ -187,7 +168,7 @@ mod tests {
         // bonus_pct = 10 * (7 - 1) = 60
         // finalPayout = 2_500_000_000 * (100 + 60) / 100 = 2_500_000_000 * 160 / 100 = 4_000_000_000
         // netProfit = 4_000_000_000 - 500_000_000 = 3_500_000_000
-        let payout = compute_payout(&tier, 500_000_000, 1, 100_000_000_000_000, 500);
+        let payout = compute_payout(&tier, 500_000_000, 1);
         assert_eq!(payout, 3_500_000_000);
     }
 

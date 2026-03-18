@@ -51,7 +51,7 @@ impl PhantomGameContract {
         Ok(())
     }
 
-    /// Start a new game. Transfers wager from player to contract.
+    /// Start a new game. Burns the wager from the player's balance.
     /// No seeds or guesses — returns game_id only.
     pub fn start_game(
         env: Env,
@@ -72,23 +72,9 @@ impl PhantomGameContract {
             return Err(PhantomError::WagerTooHigh);
         }
 
-        // Check vault can cover max potential payout
-        let mut vault = storage::get_vault(&env);
-        let max_payout = payout::max_potential_payout(&tier_cfg, wager);
-        let max_vault_payout =
-            (vault.total_reserves * config.max_exposure_bp as i128) / 10_000;
-
-        if max_payout > max_vault_payout {
-            return Err(PhantomError::InsufficientVault);
-        }
-
-        if vault.active_exposure + max_payout > vault.total_reserves {
-            return Err(PhantomError::ExposureLimitExceeded);
-        }
-
-        // Transfer wager from player to contract via SAC
+        // Burn wager from player (player already authorized via require_auth above)
         let token_client = token::Client::new(&env, &config.token_id);
-        token_client.transfer(&player, &env.current_contract_address(), &wager);
+        token_client.burn(&player, &wager);
 
         // Create and store game record
         let game_id = storage::next_game_id(&env);
@@ -103,8 +89,8 @@ impl PhantomGameContract {
         };
         storage::set_game(&env, game_id, &game);
 
-        // Update vault exposure
-        vault.active_exposure += max_payout;
+        // Update vault tracking
+        let mut vault = storage::get_vault(&env);
         vault.games_active += 1;
         storage::set_vault(&env, &vault);
 
@@ -237,7 +223,7 @@ impl PhantomGameContract {
             return Err(PhantomError::ProofVerificationFailed);
         }
 
-        let token_client = token::Client::new(&env, &config.token_id);
+        let sac_client = token::StellarAssetClient::new(&env, &config.token_id);
         let mut vault = storage::get_vault(&env);
 
         let net_profit: i128;
@@ -246,27 +232,15 @@ impl PhantomGameContract {
                 &tier_cfg,
                 game.wager,
                 num_rounds,
-                vault.total_reserves,
-                config.max_exposure_bp,
             );
 
-            // Player gets their wager back plus the net profit
-            let total_return = game.wager + net_profit;
-            token_client.transfer(
-                &env.current_contract_address(),
-                &game.player,
-                &total_return,
-            );
-            vault.total_reserves -= net_profit;
+            // Mint wager + profit back to player (wager was burned on start)
+            sac_client.mint(&game.player, &(game.wager + net_profit));
         } else {
             net_profit = 0;
-            // Losing wager goes into vault reserves
-            vault.total_reserves += game.wager;
+            // Wager was already burned — nothing to do
         }
 
-        // Decrease active exposure
-        let max_payout = payout::max_potential_payout(&tier_cfg, game.wager);
-        vault.active_exposure -= max_payout;
         vault.games_active -= 1;
         storage::set_vault(&env, &vault);
 
@@ -308,21 +282,13 @@ impl PhantomGameContract {
         let fee = (game.wager * config.abandon_fee_bp as i128) / 10_000;
         let refund_amount = game.wager - fee;
 
-        // Refund wager minus fee to player
-        let token_client = token::Client::new(&env, &config.token_id);
-        token_client.transfer(
-            &env.current_contract_address(),
-            &game.player,
-            &refund_amount,
-        );
+        // Mint refund back to player (wager was burned on start)
+        let sac_client = token::StellarAssetClient::new(&env, &config.token_id);
+        sac_client.mint(&game.player, &refund_amount);
 
-        // Release exposure from vault; fee goes to vault reserves
+        // Update vault tracking
         let mut vault = storage::get_vault(&env);
-        let tier_cfg = tier_config(&config, &game.tier);
-        let max_payout = payout::max_potential_payout(&tier_cfg, game.wager);
-        vault.active_exposure -= max_payout;
         vault.games_active -= 1;
-        vault.total_reserves += fee;
         storage::set_vault(&env, &vault);
 
         game.settled = true;

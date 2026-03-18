@@ -8,6 +8,7 @@ export interface AppConfig {
   channelsBaseUrl: string;
   accountWasmHash: string;
   webauthnVerifierAddress: string;
+  ed25519VerifierAddress: string;
 }
 
 async function fetchConfig(): Promise<AppConfig> {
