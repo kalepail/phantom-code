@@ -16,7 +16,7 @@ import {
 } from "@stellar/stellar-sdk";
 import {
   createEd25519Signer,
-  createCallContractContext,
+  createDefaultContext,
 } from "smart-account-kit";
 import { getKit } from "./smart-account";
 import type { SignedWalletTx } from "./smart-account";
@@ -119,7 +119,7 @@ export async function createSessionKeyRule(
 
   const expiryLedger = currentLedger + getExpiryLedgers();
   const signer = createEd25519Signer(ed25519VerifierAddress, rawPublicKey);
-  const contextType = createCallContractContext(phantomContractId);
+  const contextType = createDefaultContext();
 
   const tx = await kit.rules.add(
     contextType,
