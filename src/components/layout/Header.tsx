@@ -5,9 +5,10 @@ import { useWallet } from "@/hooks/useWallet";
 
 interface HeaderProps {
   balance: number | null;
+  airdropping?: boolean;
 }
 
-export default function Header({ balance }: HeaderProps) {
+export default function Header({ balance, airdropping }: HeaderProps) {
   const {
     state,
     sessionKeyStatus,
@@ -63,7 +64,7 @@ export default function Header({ balance }: HeaderProps) {
             onRefresh={refreshSessionKey}
           />
         )}
-        <WalletButton balance={balance} />
+        <WalletButton balance={balance} airdropping={airdropping} />
       </div>
     </header>
   );

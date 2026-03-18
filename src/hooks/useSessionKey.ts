@@ -30,7 +30,7 @@ export interface UseSessionKeyReturn {
   enable: () => Promise<void>;
   refresh: () => Promise<void>;
   disable: () => Promise<void>;
-  signTx: (txXdr: string) => SignedWalletTx;
+  signTx: (txXdr: string) => Promise<SignedWalletTx>;
   clear: () => void;
 }
 
@@ -189,10 +189,10 @@ export function useSessionKey(): UseSessionKeyReturn {
   }, [sessionData]);
 
   const signTx = useCallback(
-    (txXdr: string): SignedWalletTx => {
+    async (txXdr: string): Promise<SignedWalletTx> => {
       const data = sessionData ?? loadSessionKey();
       if (!data) throw new Error("No session key");
-      if (!config?.networkPassphrase || !config?.ed25519VerifierAddress) {
+      if (!config?.networkPassphrase || !config?.ed25519VerifierAddress || !config?.rpcUrl) {
         throw new Error("Config not ready");
       }
 
@@ -201,6 +201,7 @@ export function useSessionKey(): UseSessionKeyReturn {
         config.networkPassphrase,
         data,
         config.ed25519VerifierAddress,
+        config.rpcUrl,
       );
     },
     [config, sessionData],

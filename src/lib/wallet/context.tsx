@@ -128,7 +128,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     // Try session key first (no popup)
     if (sessionKey.status === "active") {
       try {
-        return sessionKey.signTx(txXdr);
+        return await sessionKey.signTx(txXdr);
       } catch (e) {
         console.warn("Session key signing failed, falling back to passkey:", e);
         // Clear stale session key on auth-related failure

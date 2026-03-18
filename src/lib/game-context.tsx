@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useGame, type GameState } from "@/hooks/useGame";
 import { useWallet } from "@/hooks/useWallet";
 import { useConfig } from "@/hooks/useConfig";
@@ -17,6 +17,8 @@ export interface SettlementResult {
 interface GameContextValue {
   // On-chain PHANTOM balance (divided by 1e7). null when disconnected or loading.
   displayBalance: number | null;
+  // True while the auto-airdrop request is in-flight
+  airdropping: boolean;
 
   // Game
   gameState: GameState | null;
@@ -40,6 +42,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const { data: tokenBalance } = useTokenBalance();
   const queryClient = useQueryClient();
   const signupAttemptedRef = useRef<string | null>(null);
+  const [airdropping, setAirdropping] = useState(false);
   const {
     gameState,
     initEngine,
@@ -59,11 +62,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
       signupAttemptedRef.current !== walletState.address
     ) {
       signupAttemptedRef.current = walletState.address;
-      requestSignup(walletState.address).catch(() => {
-        // Signup may fail if already claimed or not configured -- that's fine
-      });
+      setAirdropping(true);
+      requestSignup(walletState.address)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ["tokenBalance"] });
+        })
+        .catch(() => {
+          // Signup may fail if already claimed or not configured — that's fine
+        })
+        .finally(() => setAirdropping(false));
     }
-  }, [walletState.connected, walletState.address]);
+  }, [walletState.connected, walletState.address, queryClient]);
 
   const displayBalance = walletState.connected && tokenBalance != null
     ? Number(tokenBalance) / 1e7
@@ -195,6 +204,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const value: GameContextValue = {
     displayBalance,
+    airdropping,
     gameState,
     startGame,
     submitGuessOnChain,

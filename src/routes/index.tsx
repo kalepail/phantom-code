@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { Loader2 } from "lucide-react";
 import { TIERS } from "@/lib/game";
 import type { TierKey } from "@/lib/game";
 import { useAudio } from "@/hooks/useAudio";
@@ -14,7 +15,7 @@ export default function LobbyPage() {
   const navigate = useNavigate();
   const { playSFX, initAudio } = useAudio();
   const { showToast } = useToast();
-  const { displayBalance, startGame } = useGameContext();
+  const { displayBalance, airdropping, startGame } = useGameContext();
   const { state: walletState } = useWallet();
 
   const [selectedTier, setSelectedTier] = useState<TierKey>("standard");
@@ -123,14 +124,21 @@ export default function LobbyPage() {
         </div>
 
         {/* Balance — only show when wallet connected */}
-        {walletState.connected && displayBalance != null && (
+        {walletState.connected && (
           <div className="w-full flex items-center justify-between px-4 py-3 bg-surface border border-border rounded-[10px]">
             <span className="font-mono text-xs text-muted uppercase tracking-[0.08em]">
               PHANTOM Balance
             </span>
-            <span className="font-mono text-lg font-bold text-primary tabular-nums">
-              {bal.toLocaleString(undefined, { minimumFractionDigits: 1 })}
-            </span>
+            {airdropping && bal === 0 ? (
+              <span className="flex items-center gap-2 font-mono text-sm text-muted">
+                <Loader2 size={14} className="animate-spin text-primary" />
+                Claiming...
+              </span>
+            ) : (
+              <span className="font-mono text-lg font-bold text-primary tabular-nums">
+                {bal.toLocaleString(undefined, { minimumFractionDigits: 1 })}
+              </span>
+            )}
           </div>
         )}
 
@@ -169,34 +177,6 @@ export default function LobbyPage() {
         <Button variant="secondary" onClick={handleHowToPlay} className="w-full">
           How to Play
         </Button>
-
-        {/* Testnet faucet — claim free PHANTOM to play */}
-        {walletState.connected && (
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              playSFX("tap");
-              try {
-                const res = await fetch("/api/signup", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ address: walletState.address }),
-                });
-                const data = (await res.json()) as { error?: string };
-                if (data.error) {
-                  showToast(data.error, { variant: "error" });
-                } else {
-                  showToast("1,000 PHANTOM airdropped!");
-                }
-              } catch {
-                showToast("Airdrop failed", { variant: "error" });
-              }
-            }}
-            className="w-full"
-          >
-            Claim 1,000 PHANTOM
-          </Button>
-        )}
 
         {/* Wallet hint — only when not connected */}
         {!walletState.connected && (

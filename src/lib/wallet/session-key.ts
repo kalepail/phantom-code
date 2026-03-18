@@ -245,14 +245,21 @@ function signAuthEntryWithEd25519(
 
 // ─── Full signTx replacement ─────────────────────────────────────────
 
-export function signTxWithSessionKey(
+const SIGNATURE_EXPIRATION_LEDGERS = 720; // ~1 hour, matches SAK default
+
+export async function signTxWithSessionKey(
   txXdr: string,
   networkPassphrase: string,
   sessionData: SessionKeyData,
   ed25519VerifierAddr: string,
-): SignedWalletTx {
+  rpcUrl: string,
+): Promise<SignedWalletTx> {
   const keypair = Keypair.fromSecret(sessionData.secretKey);
   const rawPubKey = keypair.rawPublicKey();
+
+  // Fetch current ledger for signature expiration (must be short-lived, not rule expiry)
+  const currentLedger = await fetchCurrentLedger(rpcUrl);
+  const sigExpiration = currentLedger + SIGNATURE_EXPIRATION_LEDGERS;
 
   const parsed = TransactionBuilder.fromXDR(txXdr, networkPassphrase);
   if (!("operations" in parsed)) {
@@ -277,7 +284,7 @@ export function signTxWithSessionKey(
       keypair,
       ed25519VerifierAddr,
       rawPubKey,
-      sessionData.expiryLedger,
+      sigExpiration,
     );
     signedAuth.push(signedEntry.toXDR("base64"));
   }

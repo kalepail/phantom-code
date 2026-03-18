@@ -34,9 +34,10 @@ function friendlyError(err: unknown): string {
 
 interface WalletButtonProps {
   balance?: number | null;
+  airdropping?: boolean;
 }
 
-export default function WalletButton({ balance }: WalletButtonProps) {
+export default function WalletButton({ balance, airdropping }: WalletButtonProps) {
   const {
     state,
     loading,
@@ -130,11 +131,15 @@ export default function WalletButton({ balance }: WalletButtonProps) {
 
   return (
     <div className="relative flex items-center gap-1.5" ref={menuRef}>
-      {balance != null && (
+      {(balance != null || airdropping) && (
         <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-primary-dim border border-primary/20">
-          <span className="font-mono text-xs font-semibold text-primary tabular-nums">
-            {formatBalance(balance)} P
-          </span>
+          {airdropping && (balance == null || balance === 0) ? (
+            <Loader2 size={12} className="animate-spin text-primary" />
+          ) : (
+            <span className="font-mono text-xs font-semibold text-primary tabular-nums">
+              {formatBalance(balance ?? 0)} P
+            </span>
+          )}
         </div>
       )}
       <button
