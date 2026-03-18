@@ -1,0 +1,56 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+dist-ssr
+
+# Environment files
+.env*
+.dev.vars*
+*.local
+
+# Rust / Soroban contract build artifacts
+contracts/*/target
+*.wasm
+
+# Noir circuit build artifacts
+circuits/*/target
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Wrangler local state
+.wrangler
+
+# Claude Code
+.claude/settings.local.json
+
+# Test snapshots
+test_snapshots/
+
+# E2E test run artifacts
+test-results/
+
+# Agent browser automation state
+.agent-browser-home/
