@@ -250,9 +250,9 @@ function signAuthEntryWithEd25519(
     xdr.ScVal.scvBytes(rawPubKey),
   ]);
 
-  // Sig data: XDR-encoded ScVal wrapping the 64-byte signature
-  const sigDataScVal = xdr.ScVal.scvBytes(signature);
-  const sigVal = xdr.ScVal.scvBytes(sigDataScVal.toXDR());
+  // Sig data: raw 64-byte ed25519 signature
+  // The smart account passes this directly to the verifier's sig_data: BytesN<64>
+  const sigVal = xdr.ScVal.scvBytes(signature);
 
   const scMapEntry = new xdr.ScMapEntry({
     key: signerKey,
