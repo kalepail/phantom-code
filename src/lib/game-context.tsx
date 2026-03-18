@@ -126,7 +126,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (!walletState.connected || !walletState.address) {
         throw new Error("Wallet not connected");
       }
-      if (!gameState?.onChainGameId) {
+      if (gameState?.onChainGameId == null) {
         throw new Error("No active game");
       }
 
