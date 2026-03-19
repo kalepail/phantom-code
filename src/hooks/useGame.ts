@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from "react";
-import { PhantomCodeEngine, TIERS } from "@/lib/game";
+import { PhantomCodeEngine } from "@/lib/game";
 import type { TierKey, FeedbackResult, GuessResult, PayoutInfo } from "@/lib/game";
 
 export interface GameState {
@@ -22,64 +22,55 @@ export interface GameState {
   roundEntropies?: bigint[];
 }
 
+/** Build GameState snapshot from the current engine */
+function engineToState(engine: PhantomCodeEngine, extra?: Partial<GameState>): GameState {
+  return {
+    gameId: engine.gameId,
+    tier: engine.tier,
+    currentRound: engine.currentRound,
+    maxRounds: engine.maxRounds,
+    gameOver: engine.gameOver,
+    won: engine.won,
+    guesses: [...engine.guesses],
+    feedbackHistory: [...engine.feedbackHistory],
+    lockedPositions: engine.lockedPositions,
+    sealedCount: engine.sealedCount,
+    phantomCode: engine.phantomCode,
+    guessHashes: [...engine.guessHashes],
+    roundEntropies: [...engine.roundEntropies],
+    ...extra,
+  };
+}
+
 export function useGame() {
   const engineRef = useRef<PhantomCodeEngine | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
 
-  /** Build GameState snapshot from the current engine */
-  function engineToState(engine: PhantomCodeEngine, extra?: Partial<GameState>): GameState {
-    return {
-      gameId: engine.gameId,
-      tier: engine.tier,
-      currentRound: engine.currentRound,
-      maxRounds: engine.maxRounds,
-      gameOver: engine.gameOver,
-      won: engine.won,
-      guesses: [...engine.guesses],
-      feedbackHistory: [...engine.feedbackHistory],
-      lockedPositions: engine.lockedPositions,
-      sealedCount: engine.sealedCount,
-      phantomCode: engine.phantomCode,
-      guessHashes: [...engine.guessHashes],
-      roundEntropies: [...engine.roundEntropies],
-      ...extra,
-    };
-  }
-
   /** Initialize engine after on-chain start_game confirms */
-  const initEngine = useCallback(
-    async (tier: TierKey, gameId: bigint): Promise<void> => {
-      const engine = await PhantomCodeEngine.create(tier, gameId);
-      engineRef.current = engine;
-      setGameState(engineToState(engine, { onChainGameId: gameId }));
-    },
-    [],
-  );
+  const initEngine = useCallback(async (tier: TierKey, gameId: bigint): Promise<void> => {
+    const engine = await PhantomCodeEngine.create(tier, gameId);
+    engineRef.current = engine;
+    setGameState(engineToState(engine, { onChainGameId: gameId }));
+  }, []);
 
   /** Compute guess hash for on-chain commitment */
-  const computeGuessHash = useCallback(
-    (guess: number[]): Uint8Array => {
-      const engine = engineRef.current;
-      if (!engine) throw new Error("Engine not initialized");
-      return engine.computeGuessHash(guess);
-    },
-    [],
-  );
+  const computeGuessHash = useCallback((guess: number[]): Uint8Array => {
+    const engine = engineRef.current;
+    if (!engine) throw new Error("Engine not initialized");
+    return engine.computeGuessHash(guess);
+  }, []);
 
   /** Process a round after receiving on-chain entropy */
-  const processRound = useCallback(
-    (guess: number[], entropy: bigint): GuessResult | null => {
-      const engine = engineRef.current;
-      if (!engine) return null;
+  const processRound = useCallback((guess: number[], entropy: bigint): GuessResult | null => {
+    const engine = engineRef.current;
+    if (!engine) return null;
 
-      const result = engine.processRound(guess, entropy);
-      if (!result) return null;
+    const result = engine.processRound(guess, entropy);
+    if (!result) return null;
 
-      setGameState((prev) => engineToState(engine, { onChainGameId: prev?.onChainGameId }));
-      return result;
-    },
-    [],
-  );
+    setGameState((prev) => engineToState(engine, { onChainGameId: prev?.onChainGameId }));
+    return result;
+  }, []);
 
   const getPayoutInfo = useCallback((): PayoutInfo | null => {
     const engine = engineRef.current;

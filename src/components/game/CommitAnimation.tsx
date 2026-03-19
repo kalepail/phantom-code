@@ -95,27 +95,52 @@ function PhaseIcon({ type }: { type: string }) {
   switch (type) {
     case "lock":
       return (
-        <svg className={cls} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg
+          className={cls}
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
           <rect x="3" y="7" width="10" height="7" rx="1.5" />
           <path d="M5 7V5a3 3 0 0 1 6 0v2" />
         </svg>
       );
     case "signal":
       return (
-        <svg className={cls} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg
+          className={cls}
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
           <path d="M8 12v-2M5 10V7M11 10V5M3 10V8M13 10V3" strokeLinecap="round" />
         </svg>
       );
     case "shuffle":
       return (
-        <svg className={cn(cls, "animate-spin")} style={{ animationDuration: "3s" }} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg
+          className={cn(cls, "animate-spin")}
+          style={{ animationDuration: "3s" }}
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
           <path d="M2 8a6 6 0 0 1 10.3-4.1M14 8a6 6 0 0 1-10.3 4.1" />
           <path d="M12 2v2.5h-2.5M4 14v-2.5h2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
     case "scan":
       return (
-        <svg className={cls} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg
+          className={cls}
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        >
           <path d="M2 5V3a1 1 0 0 1 1-1h2M11 2h2a1 1 0 0 1 1 1v2M14 11v2a1 1 0 0 1-1 1h-2M5 14H3a1 1 0 0 1-1-1v-2" />
           <line x1="4" y1="8" x2="12" y2="8" className="animate-commit-pulse" />
         </svg>

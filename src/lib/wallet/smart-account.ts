@@ -35,8 +35,7 @@ function createStorage() {
 export function initWalletKit(config: WalletConfig): SmartAccountKit {
   if (kitInstance) return kitInstance;
 
-  const runtimeRpId =
-    typeof window !== "undefined" ? window.location.hostname : undefined;
+  const runtimeRpId = typeof window !== "undefined" ? window.location.hostname : undefined;
 
   kitInstance = new SmartAccountKit({
     rpcUrl: config.rpcUrl,
@@ -45,9 +44,7 @@ export function initWalletKit(config: WalletConfig): SmartAccountKit {
     webauthnVerifierAddress: config.webauthnVerifierAddress,
     storage: createStorage(),
     relayerUrl: config.relayerUrl,
-    ...(config.rpId || runtimeRpId
-      ? { rpId: config.rpId ?? runtimeRpId }
-      : {}),
+    ...(config.rpId || runtimeRpId ? { rpId: config.rpId ?? runtimeRpId } : {}),
     ...(config.rpName && { rpName: config.rpName }),
   });
 

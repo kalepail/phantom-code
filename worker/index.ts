@@ -65,7 +65,8 @@ function adjustDeployXdrFee(xdrBase64: string, networkPassphrase: string): strin
   // Check for soroban data extension (value=1). In CF Workers, switch().value
   // may be undefined, so also check the name.
   const extSwitch = ext.switch();
-  if (extSwitch.value !== 1 && extSwitch.name !== "1" && String(extSwitch) !== "1") return xdrBase64;
+  if (extSwitch.value !== 1 && extSwitch.name !== "1" && String(extSwitch) !== "1")
+    return xdrBase64;
 
   const sorobanData = ext.sorobanData();
   const resourceFee = sorobanData.resourceFee();
@@ -84,7 +85,9 @@ function adjustDeployXdrFee(xdrBase64: string, networkPassphrase: string): strin
   const envelopeTypeBytes = stellarXdr.EnvelopeType.envelopeTypeTx().toXDR();
   const txBodyBytes = txBody.toXDR();
 
-  const preimage = new Uint8Array(networkIdHash.length + envelopeTypeBytes.length + txBodyBytes.length);
+  const preimage = new Uint8Array(
+    networkIdHash.length + envelopeTypeBytes.length + txBodyBytes.length,
+  );
   preimage.set(new Uint8Array(networkIdHash), 0);
   preimage.set(new Uint8Array(envelopeTypeBytes), networkIdHash.length);
   preimage.set(new Uint8Array(txBodyBytes), networkIdHash.length + envelopeTypeBytes.length);
@@ -130,10 +133,12 @@ async function handleChannelsSubmit(
       },
       body: JSON.stringify({ params: { xdr: adjustedXdr } }),
     });
-    const apiResult = await channelsRes.json() as Record<string, unknown>;
+    const apiResult = (await channelsRes.json()) as Record<string, unknown>;
     if (apiResult.success === false) {
       const data = apiResult.data as Record<string, unknown> | undefined;
-      throw new Error(`${apiResult.error ?? data?.code ?? "XDR submission failed"} (${JSON.stringify(data ?? {}).slice(0, 200)})`);
+      throw new Error(
+        `${apiResult.error ?? data?.code ?? "XDR submission failed"} (${JSON.stringify(data ?? {}).slice(0, 200)})`,
+      );
     }
     const data = (apiResult.data ?? apiResult) as Record<string, unknown>;
     const result = {
@@ -221,7 +226,10 @@ export default {
           const details = (relayErr as { errorDetails?: unknown })?.errorDetails;
           // Include error info in the response header so browser dev tools show it
           const responseHeaders = new Headers(corsHeaders);
-          responseHeaders.set("X-Error-Details", JSON.stringify({ msg, details: details ?? null }).slice(0, 500));
+          responseHeaders.set(
+            "X-Error-Details",
+            JSON.stringify({ msg, details: details ?? null }).slice(0, 500),
+          );
           return Response.json(
             { success: false, error: msg, details: details ?? null },
             { status: 502, headers: responseHeaders },
@@ -235,10 +243,13 @@ export default {
 
       return json({ error: "Not found" }, 404);
     } catch (err) {
-      return json({
-        error: "Internal error",
-        message: err instanceof Error ? err.message : String(err),
-      }, 500);
+      return json(
+        {
+          error: "Internal error",
+          message: err instanceof Error ? err.message : String(err),
+        },
+        500,
+      );
     }
   },
 } satisfies ExportedHandler<Env>;

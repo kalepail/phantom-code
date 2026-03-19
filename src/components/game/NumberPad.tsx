@@ -7,12 +7,7 @@ interface NumberPadProps {
   canSubmit: boolean;
 }
 
-export default function NumberPad({
-  onDigit,
-  onDelete,
-  onSubmit,
-  canSubmit,
-}: NumberPadProps) {
+export default function NumberPad({ onDigit, onDelete, onSubmit, canSubmit }: NumberPadProps) {
   const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
 
   return (

@@ -68,9 +68,7 @@ export default function LeaderboardPage() {
           <Trophy size={18} className="text-primary" />
         </div>
         <div>
-          <h2 className="font-mono text-xl font-bold text-foreground">
-            Leaderboard
-          </h2>
+          <h2 className="font-mono text-xl font-bold text-foreground">Leaderboard</h2>
           <p className="font-mono text-xs text-muted">Top players by performance</p>
         </div>
       </div>
@@ -110,9 +108,7 @@ export default function LeaderboardPage() {
             key={entry.rank}
             className={cn(
               "grid grid-cols-[2rem_1fr_4rem_3.5rem] gap-2 items-center px-3 py-3 rounded-[10px] border transition-colors",
-              entry.rank <= 3
-                ? "bg-surface border-border"
-                : "bg-transparent border-transparent",
+              entry.rank <= 3 ? "bg-surface border-border" : "bg-transparent border-transparent",
             )}
           >
             <span
@@ -126,9 +122,7 @@ export default function LeaderboardPage() {
             >
               {entry.rank}
             </span>
-            <span className="font-mono text-sm text-foreground truncate">
-              {entry.address}
-            </span>
+            <span className="font-mono text-sm text-foreground truncate">{entry.address}</span>
             <span className="font-mono text-sm font-semibold text-primary text-right tabular-nums">
               {entry.value}
             </span>

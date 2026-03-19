@@ -25,12 +25,15 @@ export function useToast() {
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const showToast = useCallback((message: string, options?: { variant?: ToastVariant; duration?: number }) => {
-    const id = Date.now() + Math.random();
-    const variant = options?.variant ?? "default";
-    const duration = options?.duration ?? (variant === "error" ? 4000 : 2500);
-    setToasts((prev) => [...prev, { id, message, variant, duration }]);
-  }, []);
+  const showToast = useCallback(
+    (message: string, options?: { variant?: ToastVariant; duration?: number }) => {
+      const id = Date.now() + Math.random();
+      const variant = options?.variant ?? "default";
+      const duration = options?.duration ?? (variant === "error" ? 4000 : 2500);
+      setToasts((prev) => [...prev, { id, message, variant, duration }]);
+    },
+    [],
+  );
 
   const removeToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -83,9 +86,7 @@ function ToastItem({
         variant === "error"
           ? "bg-danger/15 border border-danger/40 text-danger"
           : "bg-surface border border-border text-foreground",
-        visible
-          ? "opacity-100 translate-y-0"
-          : "opacity-0 translate-y-5",
+        visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-5",
       )}
     >
       {message}

@@ -27,9 +27,7 @@ export default function BottomNav() {
               to={to}
               className={cn(
                 "relative flex flex-col items-center gap-0.5 px-3 py-2 rounded-lg transition-colors text-[10px] font-mono",
-                isActive
-                  ? "text-primary"
-                  : "text-muted hover:text-foreground",
+                isActive ? "text-primary" : "text-muted hover:text-foreground",
               )}
             >
               <Icon size={20} strokeWidth={isActive ? 2.5 : 1.5} />

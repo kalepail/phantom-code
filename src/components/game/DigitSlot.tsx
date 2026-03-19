@@ -7,12 +7,7 @@ interface DigitSlotProps {
   onClick: () => void;
 }
 
-export default function DigitSlot({
-  value,
-  isActive,
-  isLocked,
-  onClick,
-}: DigitSlotProps) {
+export default function DigitSlot({ value, isActive, isLocked, onClick }: DigitSlotProps) {
   return (
     <button
       type="button"
@@ -32,11 +27,7 @@ export default function DigitSlot({
       <span
         className={cn(
           "font-mono text-xl font-bold",
-          isLocked
-            ? "text-primary"
-            : value !== null
-              ? "text-foreground"
-              : "text-faint",
+          isLocked ? "text-primary" : value !== null ? "text-foreground" : "text-faint",
         )}
       >
         {value !== null ? value : "\u2014"}

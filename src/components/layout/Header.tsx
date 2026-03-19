@@ -9,13 +9,8 @@ interface HeaderProps {
 }
 
 export default function Header({ balance, airdropping }: HeaderProps) {
-  const {
-    state,
-    sessionKeyStatus,
-    sessionKeyRemainingDays,
-    enableSessionKey,
-    refreshSessionKey,
-  } = useWallet();
+  const { state, sessionKeyStatus, sessionKeyRemainingDays, enableSessionKey, refreshSessionKey } =
+    useWallet();
 
   return (
     <header className="sticky top-0 z-40 flex items-center justify-between px-4 py-2 border-b border-border bg-background/80 backdrop-blur-sm">
@@ -26,15 +21,7 @@ export default function Header({ balance, airdropping }: HeaderProps) {
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          <rect
-            x="4"
-            y="8"
-            width="40"
-            height="32"
-            rx="4"
-            stroke="currentColor"
-            strokeWidth="2"
-          />
+          <rect x="4" y="8" width="40" height="32" rx="4" stroke="currentColor" strokeWidth="2" />
           <circle
             cx="24"
             cy="24"

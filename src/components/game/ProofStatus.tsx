@@ -8,12 +8,7 @@ interface ProofStatusProps {
   error?: string | null;
 }
 
-export default function ProofStatus({
-  status,
-  stage,
-  stageMessage,
-  error,
-}: ProofStatusProps) {
+export default function ProofStatus({ status, stage, stageMessage, error }: ProofStatusProps) {
   if (status === "idle") return null;
 
   const isError = status === "error";
@@ -56,9 +51,7 @@ export default function ProofStatus({
               key={s}
               className={cn(
                 "h-1 flex-1 rounded-full transition-all duration-500",
-                stageIndex(stage) >= stageIndex(s)
-                  ? "bg-echo"
-                  : "bg-border",
+                stageIndex(stage) >= stageIndex(s) ? "bg-echo" : "bg-border",
               )}
             />
           ))}

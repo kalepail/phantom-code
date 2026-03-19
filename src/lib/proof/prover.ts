@@ -34,15 +34,11 @@ function buildCircuitInputs(inputs: ProofInputs): Record<string, unknown> {
   });
 
   const paddedEntropies = Array.from({ length: maxRounds }, (_, i) =>
-    i < inputs.roundEntropies.length
-      ? "0x" + inputs.roundEntropies[i].toString(16)
-      : "0x0",
+    i < inputs.roundEntropies.length ? "0x" + inputs.roundEntropies[i].toString(16) : "0x0",
   );
 
   const paddedGuesses = Array.from({ length: maxRounds }, (_, i) =>
-    i < inputs.guesses.length
-      ? inputs.guesses[i].map((d) => d.toString())
-      : ["0", "0", "0", "0"],
+    i < inputs.guesses.length ? inputs.guesses[i].map((d) => d.toString()) : ["0", "0", "0", "0"],
   );
   const paddedSealFlags = Array.from({ length: maxRounds }, (_, i) =>
     i < inputs.feedbackHistory.length
@@ -79,9 +75,9 @@ export function createProver(): Prover {
 
     // Dynamic imports to avoid bundling WASM in the main chunk
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const noirMod = await import("@noir-lang/noir_js") as any;
+    const noirMod = (await import("@noir-lang/noir_js")) as any;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const bbMod = await import("@aztec/bb.js") as any;
+    const bbMod = (await import("@aztec/bb.js")) as any;
 
     onProgress?.("loading", "Fetching circuit bytecode...");
     const circuitRes = await fetch("/circuits/phantomcode.json");
@@ -124,9 +120,9 @@ export function createProver(): Prover {
     }
   }
 
-  function terminate() {
-    // No worker to terminate — inline proving
-  }
+  return { generateProof, terminate: noopTerminate };
+}
 
-  return { generateProof, terminate };
+function noopTerminate() {
+  // No worker to terminate — inline proving
 }

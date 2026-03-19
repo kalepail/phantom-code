@@ -60,16 +60,7 @@ export default function LobbyPage() {
     } finally {
       setStarting(false);
     }
-  }, [
-    bal,
-    config.wager,
-    selectedTier,
-    initAudio,
-    playSFX,
-    showToast,
-    startGame,
-    navigate,
-  ]);
+  }, [bal, config.wager, selectedTier, initAudio, playSFX, showToast, startGame, navigate]);
 
   const handleHowToPlay = useCallback(() => {
     initAudio();
@@ -90,15 +81,7 @@ export default function LobbyPage() {
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
           >
-            <rect
-              x="4"
-              y="8"
-              width="40"
-              height="32"
-              rx="4"
-              stroke="currentColor"
-              strokeWidth="2"
-            />
+            <rect x="4" y="8" width="40" height="32" rx="4" stroke="currentColor" strokeWidth="2" />
             <circle
               cx="24"
               cy="24"
@@ -143,11 +126,7 @@ export default function LobbyPage() {
         )}
 
         {/* Tier selector */}
-        <TierSelector
-          selected={selectedTier}
-          onSelect={handleTierSelect}
-          balance={bal}
-        />
+        <TierSelector selected={selectedTier} onSelect={handleTierSelect} balance={bal} />
 
         {/* Game info */}
         <WagerDisplay tier={selectedTier} />
@@ -159,9 +138,7 @@ export default function LobbyPage() {
           className="w-full flex flex-col items-center gap-0.5"
           size="lg"
         >
-          <span className="font-bold">
-            {starting ? "Starting..." : "Start Game"}
-          </span>
+          <span className="font-bold">{starting ? "Starting..." : "Start Game"}</span>
           <span className="text-xs opacity-60 font-normal">
             {!walletState.connected
               ? "Connect wallet to play"

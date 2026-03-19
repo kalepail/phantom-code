@@ -46,7 +46,10 @@ function faucetPlugin(): Plugin {
           return res.end();
         }
         if (!enabled) {
-          res.writeHead(503, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+          res.writeHead(503, {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+          });
           return res.end(JSON.stringify({ error: "Add ADMIN_SECRET_KEY to .dev.vars" }));
         }
 
@@ -77,7 +80,9 @@ function faucetPlugin(): Plugin {
           const stderr = (err as { stderr?: string }).stderr ?? String(err);
           if (stderr.includes("#13") || stderr.includes("Already")) {
             res.writeHead(409, headers);
-            res.end(JSON.stringify({ error: "Already claimed — each wallet can only airdrop once" }));
+            res.end(
+              JSON.stringify({ error: "Already claimed — each wallet can only airdrop once" }),
+            );
           } else {
             console.error("  ❌", stderr.slice(0, 150));
             res.writeHead(500, headers);
@@ -90,12 +95,7 @@ function faucetPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [
-    faucetPlugin(),
-    react(),
-    tailwindcss(),
-    cloudflare(),
-  ],
+  plugins: [faucetPlugin(), react(), tailwindcss(), cloudflare()],
   server: {
     headers: {
       // Enable SharedArrayBuffer for multithreaded bb.js WASM proof generation.
@@ -112,9 +112,9 @@ export default defineConfig({
     target: "esnext",
     rollupOptions: {
       output: {
-        manualChunks: {
-          stellar: ["@stellar/stellar-sdk"],
-          noir: ["@noir-lang/noir_js", "@aztec/bb.js"],
+        manualChunks(id) {
+          if (id.includes("@stellar/stellar-sdk")) return "stellar";
+          if (id.includes("@noir-lang/") || id.includes("@aztec/bb.js")) return "noir";
         },
       },
     },

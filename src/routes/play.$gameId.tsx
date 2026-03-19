@@ -4,11 +4,7 @@ import GameBoard from "@/components/game/GameBoard";
 
 export default function PlayPage() {
   const navigate = useNavigate();
-  const {
-    gameState,
-    submitGuessOnChain,
-    giveUp,
-  } = useGameContext();
+  const { gameState, submitGuessOnChain, giveUp } = useGameContext();
 
   // If no game state, redirect to lobby
   if (!gameState) {
@@ -22,10 +18,6 @@ export default function PlayPage() {
   }
 
   return (
-    <GameBoard
-      gameState={gameState}
-      onSubmitGuessOnChain={submitGuessOnChain}
-      onGiveUp={giveUp}
-    />
+    <GameBoard gameState={gameState} onSubmitGuessOnChain={submitGuessOnChain} onGiveUp={giveUp} />
   );
 }

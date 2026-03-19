@@ -116,8 +116,7 @@ export function useSessionKey(): UseSessionKeyReturn {
       const currentLedger = await fetchCurrentLedger(config.rpcUrl);
       currentLedgerRef.current = currentLedger;
 
-      const { secretKey, publicKey, rawPublicKey, keypair } =
-        generateSessionKeypair();
+      const { secretKey, publicKey, rawPublicKey, keypair } = generateSessionKeypair();
 
       const existing = sessionData ?? loadSessionKey();
 
@@ -188,10 +187,7 @@ export function useSessionKey(): UseSessionKeyReturn {
       const currentLedger = await fetchCurrentLedger(config.rpcUrl);
       currentLedgerRef.current = currentLedger;
 
-      const { expiryLedger } = await refreshSessionKeyRule(
-        stored.contextRuleId,
-        currentLedger,
-      );
+      const { expiryLedger } = await refreshSessionKeyRule(stored.contextRuleId, currentLedger);
 
       const updated = { ...stored, expiryLedger };
       saveSessionKey(updated);

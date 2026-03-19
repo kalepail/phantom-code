@@ -7,10 +7,7 @@ import type { FeedbackResult } from "./types";
  *   - For remaining: if guess[i] exists elsewhere in code -> Echo
  *   - Otherwise -> Miss
  */
-export function computeFeedback(
-  guess: number[],
-  phantomCode: number[],
-): FeedbackResult {
+export function computeFeedback(guess: number[], phantomCode: number[]): FeedbackResult {
   const seals: [boolean, boolean, boolean, boolean] = [false, false, false, false];
   const echoes: [boolean, boolean, boolean, boolean] = [false, false, false, false];
   const codeUsed: boolean[] = [false, false, false, false];

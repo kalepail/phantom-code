@@ -1,9 +1,24 @@
-import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useGame, type GameState } from "@/hooks/useGame";
 import { useWallet } from "@/hooks/useWallet";
 import { useConfig } from "@/hooks/useConfig";
 import { useTokenBalance } from "@/hooks/useContract";
-import { requestSignup, submitRelay, extractTxHash, getTxReturnValue, parseStartGameResult, parseSubmitGuessResult } from "@/lib/stellar/relay";
+import {
+  requestSignup,
+  submitRelay,
+  extractTxHash,
+  getTxReturnValue,
+  parseStartGameResult,
+  parseSubmitGuessResult,
+} from "@/lib/stellar/relay";
 import { buildStartGameTx, buildSubmitGuessTx, buildSettleGameTx } from "@/lib/stellar/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { TIERS } from "@/lib/game";
@@ -74,9 +89,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [walletState.connected, walletState.address, queryClient]);
 
-  const displayBalance = walletState.connected && tokenBalance != null
-    ? Number(tokenBalance) / 1e7
-    : null;
+  const displayBalance =
+    walletState.connected && tokenBalance != null ? Number(tokenBalance) / 1e7 : null;
 
   /** Start a game on-chain. Calls start_game, creates engine. Returns gameId string. */
   const startGame = useCallback(

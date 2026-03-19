@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2021"
 autotests = false
 
-license     = "MIT"
+license = "MIT"
 description = "Rust verifier for UltraHonk proofs"
-repository  = "https://github.com/yugocabrio/rs-soroban-ultrahonk"
+repository = "https://github.com/yugocabrio/rs-soroban-ultrahonk"
 
 [dependencies]
 
@@ -24,16 +24,7 @@ soroban-sdk = { version = "25.3.0", default-features = false, features = ["testu
 
 [features]
 default = ["alloc"]
-std = [
-    "ark-ff/std",
-    "ark-bn254/std",
-    "hex/std",
-    "lazy_static",
-    "once_cell/std"
-]
+std = ["ark-ff/std", "ark-bn254/std", "hex/std", "lazy_static", "once_cell/std"]
 trace = []
 
-alloc = [
-    "hex/alloc",
-    "once_cell/alloc",
-]
+alloc = ["hex/alloc", "once_cell/alloc"]

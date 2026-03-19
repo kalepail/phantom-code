@@ -18,7 +18,11 @@ async function fetchConfig(): Promise<AppConfig> {
 }
 
 export function useConfig() {
-  const { data: config, isLoading, error } = useQuery({
+  const {
+    data: config,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["config"],
     queryFn: fetchConfig,
     staleTime: Infinity,

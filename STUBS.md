@@ -11,6 +11,7 @@ Items that are not yet production-ready and need real implementations.
 - Subtle "Preview data" note at bottom of leaderboard page
 
 **To make live:**
+
 1. Index `game:settled` contract events via a Cloudflare Worker cron or Stellar Horizon streaming
 2. Store aggregated stats (win rate, avg guesses, total earned) in Cloudflare KV or D1
 3. Serve from `/api/leaderboard` with pagination and tab-specific sorting
@@ -25,6 +26,7 @@ Items that are not yet production-ready and need real implementations.
 - Auto-signup in `game-context.tsx` silently fails in production
 
 **To make live:**
+
 1. Deploy an admin service (separate worker or serverless function) with the admin secret key
 2. Rate-limit by IP / wallet address
 3. Consider replacing one-time airdrop with a faucet drip or quest-based token distribution

@@ -146,15 +146,10 @@ export async function getPlayerStats(
   };
 }
 
-export async function getTokenBalance(
-  config: AppConfig,
-  player: string,
-): Promise<bigint> {
+export async function getTokenBalance(config: AppConfig, player: string): Promise<bigint> {
   if (!config.phantomSacId) return 0n;
 
-  const result = await contractRead(config, config.phantomSacId, "balance", [
-    scAddress(player),
-  ]);
+  const result = await contractRead(config, config.phantomSacId, "balance", [scAddress(player)]);
   if (!result) return 0n;
 
   return BigInt(StellarSdk.scValToNative(result) as string);

@@ -42,18 +42,14 @@ class RetryableError extends Error {
  * Retries on RetryableError and network failures (TypeError from fetch).
  * All other errors propagate immediately.
  */
-async function withRetry<T>(
-  fn: () => Promise<T>,
-  maxAttempts = 3,
-): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await fn();
     } catch (err) {
       lastError = err;
-      const retryable =
-        err instanceof RetryableError || err instanceof TypeError;
+      const retryable = err instanceof RetryableError || err instanceof TypeError;
       if (!retryable || attempt === maxAttempts) throw err;
       // Exponential backoff: 1s, 2s, 4s …
       await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
@@ -113,18 +109,14 @@ export async function getTxReturnValue(
 }
 
 /** Parse start_game return value: game_id: u64 */
-export function parseStartGameResult(
-  returnValue: StellarSdk.xdr.ScVal,
-): { gameId: bigint } {
+export function parseStartGameResult(returnValue: StellarSdk.xdr.ScVal): { gameId: bigint } {
   const native = StellarSdk.scValToNative(returnValue);
   // Soroban returns Ok(game_id) which scValToNative decodes as bigint
   return { gameId: BigInt(native) };
 }
 
 /** Parse submit_guess return value: entropy: u64 */
-export function parseSubmitGuessResult(
-  returnValue: StellarSdk.xdr.ScVal,
-): { entropy: bigint } {
+export function parseSubmitGuessResult(returnValue: StellarSdk.xdr.ScVal): { entropy: bigint } {
   const native = StellarSdk.scValToNative(returnValue);
   return { entropy: BigInt(native) };
 }

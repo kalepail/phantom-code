@@ -4,13 +4,7 @@ import { updateConstraints, type ConstraintState } from "./constraints";
 import { deriveCodeFromEntropy } from "./codegen";
 import { initBarretenberg, computeGuessHash } from "./seed";
 import { calculatePayout } from "./payout";
-import type {
-  TierKey,
-  TierConfig,
-  FeedbackResult,
-  GuessResult,
-  PayoutInfo,
-} from "./types";
+import type { TierKey, TierConfig, FeedbackResult, GuessResult, PayoutInfo } from "./types";
 
 /**
  * PhantomCode v3 -- Per-Round On-Chain Entropy Engine
@@ -218,9 +212,7 @@ export class PhantomCodeEngine {
         `GGGG  CRACKED in ${this._currentRound}/${this.maxRounds}! +${info.netProfit} PHANTOM`,
       );
     } else {
-      lines.push(
-        `Vault held -- ${this._currentRound}/${this.maxRounds} rounds`,
-      );
+      lines.push(`Vault held -- ${this._currentRound}/${this.maxRounds} rounds`);
     }
     return lines.join("\n");
   }

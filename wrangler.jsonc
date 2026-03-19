@@ -6,10 +6,10 @@
   "main": "./worker/index.ts",
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*"],
   },
   "vars": {
     "STELLAR_RPC_URL": "https://soroban-testnet.stellar.org",
-    "STELLAR_NETWORK_PASSPHRASE": "Test SDF Network ; September 2015"
-  }
+    "STELLAR_NETWORK_PASSPHRASE": "Test SDF Network ; September 2015",
+  },
 }

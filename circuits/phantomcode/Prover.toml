@@ -6,51 +6,112 @@
 # Guess matches the derived code -> all Seals -> win in 1 round
 
 # --- Public inputs ---
-guess_hashes = ["15234365532845021746772466582111842344107314253563311679725149604075872940690", "0", "0", "0", "0", "0", "0", "0", "0", "0"]
+guess_hashes = [
+  "15234365532845021746772466582111842344107314253563311679725149604075872940690",
+  "0",
+  "0",
+  "0",
+  "0",
+  "0",
+  "0",
+  "0",
+  "0",
+  "0",
+]
 round_entropies = ["42", "0", "0", "0", "0", "0", "0", "0", "0", "0"]
 num_rounds = 1
 won = true
-tier_max_guesses = 7   # Standard tier
+tier_max_guesses = 7 # Standard tier
 
 # --- Private inputs ---
 # Guesses: 10 rounds x 4 digits each (pad unused rounds with zeros)
 guesses = [
-    [2, 9, 5, 3],   # Round 0: winning guess (matches code derived from entropy=42)
-    [0, 0, 0, 0],   # Round 1 (inactive)
-    [0, 0, 0, 0],   # Round 2 (inactive)
-    [0, 0, 0, 0],   # Round 3 (inactive)
-    [0, 0, 0, 0],   # Round 4 (inactive)
-    [0, 0, 0, 0],   # Round 5 (inactive)
-    [0, 0, 0, 0],   # Round 6 (inactive)
-    [0, 0, 0, 0],   # Round 7 (inactive)
-    [0, 0, 0, 0],   # Round 8 (inactive)
-    [0, 0, 0, 0],   # Round 9 (inactive)
+  [2, 9, 5, 3], # Round 0: winning guess (matches code derived from entropy=42)
+  [0, 0, 0, 0], # Round 1 (inactive)
+  [0, 0, 0, 0], # Round 2 (inactive)
+  [0, 0, 0, 0], # Round 3 (inactive)
+  [0, 0, 0, 0], # Round 4 (inactive)
+  [0, 0, 0, 0], # Round 5 (inactive)
+  [0, 0, 0, 0], # Round 6 (inactive)
+  [0, 0, 0, 0], # Round 7 (inactive)
+  [0, 0, 0, 0], # Round 8 (inactive)
+  [0, 0, 0, 0], # Round 9 (inactive)
 ]
 
 # Seal flags (true = right digit, right place)
 seal_flags = [
-    [true, true, true, true],      # Round 0: all seals (win)
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
+  [true, true, true, true], # Round 0: all seals (win)
+  [false, false, false, false],
+  [false, false, false, false],
+  [false, false, false, false],
+  [false, false, false, false],
+  [false, false, false, false],
+  [false, false, false, false],
+  [false, false, false, false],
+  [false, false, false, false],
+  [false, false, false, false],
 ]
 
 # Echo flags (true = right digit, wrong place)
 echo_flags = [
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
-    [false, false, false, false],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
+  [
+    false,
+    false,
+    false,
+    false,
+  ],
 ]

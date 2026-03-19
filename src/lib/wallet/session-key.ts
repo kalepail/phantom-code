@@ -7,17 +7,8 @@
  * swap the signer on the existing rule (one passkey popup each time).
  */
 
-import {
-  Keypair,
-  Address,
-  hash,
-  xdr,
-  TransactionBuilder,
-} from "@stellar/stellar-sdk";
-import {
-  createEd25519Signer,
-  createDefaultContext,
-} from "smart-account-kit";
+import { Keypair, Address, hash, xdr, TransactionBuilder } from "@stellar/stellar-sdk";
+import { createEd25519Signer, createDefaultContext } from "smart-account-kit";
 import { getKit } from "./smart-account";
 import type { SignedWalletTx } from "./smart-account";
 
@@ -69,17 +60,13 @@ export function isSessionKeyStale(
   currentVerifierAddress: string,
 ): boolean {
   return (
-    data.contractId !== currentContractId ||
-    data.ed25519VerifierAddress !== currentVerifierAddress
+    data.contractId !== currentContractId || data.ed25519VerifierAddress !== currentVerifierAddress
   );
 }
 
 // ─── Expiry ──────────────────────────────────────────────────────────
 
-export function isSessionKeyExpired(
-  data: SessionKeyData,
-  currentLedger: number,
-): boolean {
+export function isSessionKeyExpired(data: SessionKeyData, currentLedger: number): boolean {
   return currentLedger >= data.expiryLedger;
 }
 
@@ -100,9 +87,7 @@ export function generateSessionKeypair() {
 // ─── Build signer from stored data ───────────────────────────────────
 
 function buildSigner(ed25519VerifierAddress: string, rawPubKeyHex: string) {
-  const pubKeyBytes = new Uint8Array(
-    rawPubKeyHex.match(/.{2}/g)!.map((h) => parseInt(h, 16)),
-  );
+  const pubKeyBytes = new Uint8Array(rawPubKeyHex.match(/.{2}/g)!.map((h) => parseInt(h, 16)));
   return createEd25519Signer(ed25519VerifierAddress, pubKeyBytes);
 }
 
@@ -121,22 +106,14 @@ export async function createSessionKeyRule(
   const signer = createEd25519Signer(ed25519VerifierAddress, rawPublicKey);
   const contextType = createDefaultContext();
 
-  const tx = await kit.rules.add(
-    contextType,
-    "Session Key",
-    [signer],
-    new Map(),
-    expiryLedger,
-  );
+  const tx = await kit.rules.add(contextType, "Session Key", [signer], new Map(), expiryLedger);
 
   const result = await kit.signAndSubmit(tx);
   if (!result.hash) {
     throw new Error("Failed to create session key rule");
   }
 
-  const contextRuleId = extractContextRuleId(
-    result as unknown as Record<string, unknown>,
-  );
+  const contextRuleId = extractContextRuleId(result as unknown as Record<string, unknown>);
 
   return { contextRuleId, expiryLedger };
 }
@@ -190,7 +167,7 @@ export async function refreshSessionKeyRule(
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("not found") || msg.includes("does not exist")) {
-      throw new Error("RULE_REMOVED");
+      throw new Error("RULE_REMOVED", { cause: e });
     }
     throw e;
   }
@@ -198,9 +175,7 @@ export async function refreshSessionKeyRule(
 
 // ─── Context rule removal (one passkey popup) ────────────────────────
 
-export async function removeSessionKeyRule(
-  contextRuleId: number,
-): Promise<void> {
+export async function removeSessionKeyRule(contextRuleId: number): Promise<void> {
   const kit = getKit();
   if (!kit) throw new Error("Wallet kit not initialized");
 
@@ -222,9 +197,7 @@ function signAuthEntryWithEd25519(
   rawPubKey: Uint8Array,
   expirationLedger: number,
 ): xdr.SorobanAuthorizationEntry {
-  const normalizedEntry = xdr.SorobanAuthorizationEntry.fromXDR(
-    entry.toXDR(),
-  );
+  const normalizedEntry = xdr.SorobanAuthorizationEntry.fromXDR(entry.toXDR());
 
   const credentials = normalizedEntry.credentials().address();
   credentials.signatureExpirationLedger(expirationLedger);
@@ -244,9 +217,7 @@ function signAuthEntryWithEd25519(
   // Signer key: Vec["External", Address(verifier), Bytes(32-byte pubkey)]
   const signerKey = xdr.ScVal.scvVec([
     xdr.ScVal.scvSymbol("External"),
-    xdr.ScVal.scvAddress(
-      Address.fromString(ed25519VerifierAddr).toScAddress(),
-    ),
+    xdr.ScVal.scvAddress(Address.fromString(ed25519VerifierAddr).toScAddress()),
     xdr.ScVal.scvBytes(rawPubKey),
   ]);
 
@@ -261,9 +232,7 @@ function signAuthEntryWithEd25519(
 
   const currentSig = credentials.signature();
   if (currentSig.switch().name === "scvVoid") {
-    credentials.signature(
-      xdr.ScVal.scvVec([xdr.ScVal.scvMap([scMapEntry])]),
-    );
+    credentials.signature(xdr.ScVal.scvVec([xdr.ScVal.scvMap([scMapEntry])]));
   } else {
     currentSig.vec()?.[0].map()?.push(scMapEntry);
   }
@@ -340,9 +309,7 @@ function getExpiryLedgers(): number {
   return DEFAULT_EXPIRY_LEDGERS;
 }
 
-function extractContextRuleId(
-  result: Record<string, unknown>,
-): number {
+function extractContextRuleId(result: Record<string, unknown>): number {
   try {
     const rv = result.returnValue;
     if (rv && typeof rv === "object" && "id" in (rv as Record<string, unknown>)) {
@@ -354,10 +321,7 @@ function extractContextRuleId(
       const map = scVal.map();
       if (map) {
         for (const entry of map) {
-          if (
-            entry.key().switch().name === "scvSymbol" &&
-            entry.key().sym().toString() === "id"
-          ) {
+          if (entry.key().switch().name === "scvSymbol" && entry.key().sym().toString() === "id") {
             return entry.val().u32();
           }
         }
@@ -367,9 +331,7 @@ function extractContextRuleId(
     // Fall through
   }
 
-  console.warn(
-    "Could not extract context rule ID from result, using 0 as placeholder",
-  );
+  console.warn("Could not extract context rule ID from result, using 0 as placeholder");
   return 0;
 }
 

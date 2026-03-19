@@ -55,10 +55,7 @@ export default function WalletButton({ balance, airdropping }: WalletButtonProps
   const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const walletReady =
-    !!config &&
-    !!config.accountWasmHash &&
-    !!config.webauthnVerifierAddress;
+  const walletReady = !!config && !!config.accountWasmHash && !!config.webauthnVerifierAddress;
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -160,12 +157,8 @@ export default function WalletButton({ balance, airdropping }: WalletButtonProps
       {menuOpen && (
         <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-background shadow-lg">
           <div className="border-b border-border p-3">
-            <p className="text-[10px] uppercase tracking-widest text-muted mb-1">
-              Passkey Wallet
-            </p>
-            <p className="font-mono text-xs text-foreground break-all">
-              {state.address}
-            </p>
+            <p className="text-[10px] uppercase tracking-widest text-muted mb-1">Passkey Wallet</p>
+            <p className="font-mono text-xs text-foreground break-all">{state.address}</p>
           </div>
           <div className="p-1.5">
             <button

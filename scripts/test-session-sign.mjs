@@ -11,8 +11,14 @@
 
 import { readFileSync } from "node:fs";
 import {
-  Keypair, Address, hash, xdr, TransactionBuilder, Operation,
-  rpc as stellarRpc, Networks,
+  Keypair,
+  Address,
+  hash,
+  xdr,
+  TransactionBuilder,
+  Operation,
+  rpc as stellarRpc,
+  Networks,
 } from "@stellar/stellar-sdk";
 
 const ROOT = decodeURIComponent(new URL("..", import.meta.url).pathname).replace(/\/$/, "");
@@ -88,12 +94,14 @@ const hostFunc = xdr.HostFunction.hostFunctionTypeInvokeContract(
       // Tier::Standard = 1
       xdr.ScVal.scvU32(1),
       // wager: 500_000_000 (50 PHANTOM)
-      xdr.ScVal.scvI128(new xdr.Int128Parts({
-        lo: xdr.Uint64.fromString("500000000"),
-        hi: xdr.Int64.fromString("0"),
-      })),
+      xdr.ScVal.scvI128(
+        new xdr.Int128Parts({
+          lo: xdr.Uint64.fromString("500000000"),
+          hi: xdr.Int64.fromString("0"),
+        }),
+      ),
     ],
-  })
+  }),
 );
 
 const simTx = new TransactionBuilder(sourceAccount, {
@@ -142,13 +150,15 @@ for (let i = 0; i < authEntries.length; i++) {
       nonce: credentials.nonce(),
       signatureExpirationLedger: credentials.signatureExpirationLedger(),
       invocation: normalizedEntry.rootInvocation(),
-    })
+    }),
   );
 
   const payload = hash(preimage.toXDR());
   const signature = keypair.sign(payload);
 
-  console.log(`  Entry ${i}: payload=${Buffer.from(payload).toString("hex").slice(0, 16)}... sig=${Buffer.from(signature).toString("hex").slice(0, 16)}...`);
+  console.log(
+    `  Entry ${i}: payload=${Buffer.from(payload).toString("hex").slice(0, 16)}... sig=${Buffer.from(signature).toString("hex").slice(0, 16)}...`,
+  );
 
   // Verify locally
   if (!keypair.verify(payload, signature)) {
@@ -170,9 +180,7 @@ for (let i = 0; i < authEntries.length; i++) {
 
   const scMapEntry = new xdr.ScMapEntry({ key: signerKey, val: sigVal });
 
-  credentials.signature(
-    xdr.ScVal.scvVec([xdr.ScVal.scvMap([scMapEntry])])
-  );
+  credentials.signature(xdr.ScVal.scvVec([xdr.ScVal.scvMap([scMapEntry])]));
 
   signedAuthEntries.push(normalizedEntry);
 }
@@ -186,10 +194,12 @@ const resimTx = new TransactionBuilder(freshSource, {
   fee: "100",
   networkPassphrase: NETWORK,
 })
-  .addOperation(Operation.invokeHostFunction({
-    func: hostFunc,
-    auth: signedAuthEntries,
-  }))
+  .addOperation(
+    Operation.invokeHostFunction({
+      func: hostFunc,
+      auth: signedAuthEntries,
+    }),
+  )
   .setTimeout(300)
   .build();
 
@@ -227,7 +237,7 @@ assembled.sign(deployerKp);
 const ops = assembled.operations;
 const invokeOp = ops[0];
 const funcB64 = invokeOp.func.toXDR("base64");
-const authB64 = (invokeOp.auth || []).map(a => a.toXDR("base64"));
+const authB64 = (invokeOp.auth || []).map((a) => a.toXDR("base64"));
 
 console.log(`  func length: ${funcB64.length}`);
 console.log(`  auth entries: ${authB64.length}`);

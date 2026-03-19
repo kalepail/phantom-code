@@ -12,10 +12,7 @@ import type { ConstraintState } from "./constraints";
  *
  * No resampling loop — deterministic in one pass.
  */
-export function deriveCodeFromEntropy(
-  entropy: bigint,
-  state: ConstraintState,
-): number[] {
+export function deriveCodeFromEntropy(entropy: bigint, state: ConstraintState): number[] {
   const code: number[] = [0, 0, 0, 0];
   const assigned: boolean[] = [false, false, false, false];
 

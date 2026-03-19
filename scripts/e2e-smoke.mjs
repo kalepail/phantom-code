@@ -14,13 +14,8 @@ const DEFAULT_BASE_URL = process.env.BASE_URL ?? "http://localhost:5173";
 const REAL_HOME = process.env.HOME ?? process.cwd();
 const AGENT_BROWSER_HOME = resolve(process.cwd(), ".agent-browser-home");
 const CHROMIUM_RUNTIME_CACHE_PATH =
-  process.env.PLAYWRIGHT_BROWSERS_PATH ??
-  join(REAL_HOME, "Library", "Caches", "ms-playwright");
-const DEFAULT_OUTPUT_DIR = resolve(
-  process.cwd(),
-  "test-results",
-  "e2e-smoke",
-);
+  process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(REAL_HOME, "Library", "Caches", "ms-playwright");
+const DEFAULT_OUTPUT_DIR = resolve(process.cwd(), "test-results", "e2e-smoke");
 const DEFAULT_TIMEOUT = process.env.AGENT_BROWSER_DEFAULT_TIMEOUT ?? "180000";
 const DEFAULT_CDP_PORT = process.env.AGENT_BROWSER_CDP_PORT
   ? Number(process.env.AGENT_BROWSER_CDP_PORT)
@@ -97,10 +92,9 @@ function agentBrowserEnv(cdpPort) {
     AGENT_BROWSER_HEADED: "false",
     HOME: AGENT_BROWSER_HOME,
     PLAYWRIGHT_BROWSERS_PATH: CHROMIUM_RUNTIME_CACHE_PATH,
-    AGENT_BROWSER_ARGS: [
-      `--remote-debugging-port=${cdpPort}`,
-      "--remote-allow-origins=*",
-    ].join(","),
+    AGENT_BROWSER_ARGS: [`--remote-debugging-port=${cdpPort}`, "--remote-allow-origins=*"].join(
+      ",",
+    ),
   };
 }
 
@@ -113,15 +107,7 @@ function runAgentBrowser(
   const command = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
   const result = spawnSync(
     command,
-    [
-      "exec",
-      "agent-browser",
-      "--session",
-      session,
-      "--headed",
-      "false",
-      ...args,
-    ],
+    ["exec", "agent-browser", "--session", session, "--headed", "false", ...args],
     {
       cwd: process.cwd(),
       env: agentBrowserEnv(cdpPort),
@@ -131,12 +117,8 @@ function runAgentBrowser(
   );
 
   if (!allowFailure && result.status !== 0) {
-    const detail = [result.stderr?.trim(), result.stdout?.trim()]
-      .filter(Boolean)
-      .join("\n");
-    throw new Error(
-      `agent-browser failed (${args.join(" ")}): ${detail || "unknown error"}`,
-    );
+    const detail = [result.stderr?.trim(), result.stdout?.trim()].filter(Boolean).join("\n");
+    throw new Error(`agent-browser failed (${args.join(" ")}): ${detail || "unknown error"}`);
   }
 
   return {
@@ -163,12 +145,9 @@ function encodeEval(script) {
 }
 
 function evalInBrowser(session, cdpPort, script) {
-  return runAgentBrowser(
-    session,
-    cdpPort,
-    ["eval", "-b", encodeEval(script)],
-    { captureStdout: true },
-  ).stdout.trim();
+  return runAgentBrowser(session, cdpPort, ["eval", "-b", encodeEval(script)], {
+    captureStdout: true,
+  }).stdout.trim();
 }
 
 function normalizeEvalString(value) {
@@ -370,9 +349,7 @@ async function clickSelector(session, cdpPort, selector, errorMessage) {
     await sleep(150);
   }
 
-  throw new Error(
-    `${errorMessage ?? `Could not click ${selector}`} (${lastResult})`,
-  );
+  throw new Error(`${errorMessage ?? `Could not click ${selector}`} (${lastResult})`);
 }
 
 /**
@@ -422,9 +399,7 @@ async function clickButtonByText(session, cdpPort, text, errorMessage, timeoutMs
     await sleep(200);
   }
 
-  throw new Error(
-    `${errorMessage ?? `Could not click button "${text}"`} (${lastResult})`,
-  );
+  throw new Error(`${errorMessage ?? `Could not click button "${text}"`} (${lastResult})`);
 }
 
 /**
@@ -445,16 +420,10 @@ async function spaNavigate(session, cdpPort, href) {
 }
 
 async function capturePageArtifacts(session, cdpPort, outputDir, name) {
-  runAgentBrowser(session, cdpPort, [
-    "screenshot",
-    join(outputDir, `${name}.png`),
-  ]);
-  const snapshot = runAgentBrowser(
-    session,
-    cdpPort,
-    ["snapshot", "-i", "--json"],
-    { captureStdout: true },
-  ).stdout;
+  runAgentBrowser(session, cdpPort, ["screenshot", join(outputDir, `${name}.png`)]);
+  const snapshot = runAgentBrowser(session, cdpPort, ["snapshot", "-i", "--json"], {
+    captureStdout: true,
+  }).stdout;
   await writeTextFile(join(outputDir, `${name}-snapshot.json`), snapshot);
 }
 
@@ -476,7 +445,11 @@ async function fetchJson(url, init) {
   const res = await fetch(url, init);
   const bodyText = await res.text();
   let body;
-  try { body = bodyText ? JSON.parse(bodyText) : null; } catch { body = bodyText; }
+  try {
+    body = bodyText ? JSON.parse(bodyText) : null;
+  } catch {
+    body = bodyText;
+  }
   return { res, body, bodyText };
 }
 
@@ -498,7 +471,10 @@ class CdpClient {
     this.socket = new WebSocket(this.endpointUrl);
 
     await new Promise((resolvePromise, rejectPromise) => {
-      const onOpen = () => { cleanup(); resolvePromise(); };
+      const onOpen = () => {
+        cleanup();
+        resolvePromise();
+      };
       const onError = (event) => {
         cleanup();
         rejectPromise(new Error(`CDP websocket failed to open: ${String(event)}`));
@@ -513,7 +489,11 @@ class CdpClient {
 
     this.socket.addEventListener("message", (event) => {
       let payload;
-      try { payload = JSON.parse(String(event.data)); } catch { return; }
+      try {
+        payload = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
 
       if (!payload.id) {
         if (payload.method) {
@@ -585,7 +565,10 @@ class CdpClient {
     this.socket = null;
     socket.close();
     await new Promise((resolvePromise) => {
-      if (socket.readyState === WebSocket.CLOSED) { resolvePromise(); return; }
+      if (socket.readyState === WebSocket.CLOSED) {
+        resolvePromise();
+        return;
+      }
       socket.addEventListener("close", () => resolvePromise(), { once: true });
       setTimeout(() => resolvePromise(), 1000);
     });
@@ -605,7 +588,10 @@ async function findFreePort() {
       }
       const { port } = address;
       server.close((error) => {
-        if (error) { reject(error); return; }
+        if (error) {
+          reject(error);
+          return;
+        }
         resolve(port);
       });
     });
@@ -632,9 +618,7 @@ async function getBrowserCdpUrl(cdpPort) {
 async function attachToPage(cdpClient, urlPrefix) {
   const targets = await cdpClient.send("Target.getTargets");
   const pages = (targets.targetInfos ?? []).filter(
-    (t) =>
-      t.type === "page" &&
-      !String(t.url).startsWith("chrome-extension://"),
+    (t) => t.type === "page" && !String(t.url).startsWith("chrome-extension://"),
   );
   const match =
     pages.find((t) => String(t.url).startsWith(urlPrefix)) ??
@@ -688,17 +672,13 @@ async function configureVirtualAuthenticatorSession(
     sessionId,
   );
 
-  await client.send(
-    "WebAuthn.setAutomaticPresenceSimulation",
-    { authenticatorId, enabled: true },
-    sessionId,
-  ).catch(() => {});
+  await client
+    .send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId, enabled: true }, sessionId)
+    .catch(() => {});
 
-  await client.send(
-    "WebAuthn.setUserVerified",
-    { authenticatorId, isUserVerified: true },
-    sessionId,
-  ).catch(() => {});
+  await client
+    .send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true }, sessionId)
+    .catch(() => {});
 
   const handle = { authenticatorId, ownerSessionId: sessionId };
   sessions.set(sessionId, handle);
@@ -712,11 +692,13 @@ async function installVirtualAuthenticator(cdpUrl, urlPrefix) {
   const sessions = new Map();
   const { sessionId, targetId } = await attachToPage(client, urlPrefix);
 
-  await client.send(
-    "Target.setAutoAttach",
-    { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
-    sessionId,
-  ).catch(() => {});
+  await client
+    .send(
+      "Target.setAutoAttach",
+      { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+      sessionId,
+    )
+    .catch(() => {});
 
   const { authenticatorId } = await configureVirtualAuthenticatorSession(
     client,
@@ -733,11 +715,13 @@ async function installVirtualAuthenticator(cdpUrl, urlPrefix) {
     if (targetUrl.startsWith("chrome-extension://")) return;
     if (targetType && !["page", "iframe"].includes(targetType)) return;
 
-    await client.send(
-      "Target.setAutoAttach",
-      { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
-      attachedSessionId,
-    ).catch(() => {});
+    await client
+      .send(
+        "Target.setAutoAttach",
+        { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+        attachedSessionId,
+      )
+      .catch(() => {});
 
     await configureVirtualAuthenticatorSession(
       client,
@@ -747,11 +731,13 @@ async function installVirtualAuthenticator(cdpUrl, urlPrefix) {
     ).catch(() => {});
   });
 
-  await client.send("Target.setAutoAttach", {
-    autoAttach: true,
-    waitForDebuggerOnStart: false,
-    flatten: true,
-  }).catch(() => {});
+  await client
+    .send("Target.setAutoAttach", {
+      autoAttach: true,
+      waitForDebuggerOnStart: false,
+      flatten: true,
+    })
+    .catch(() => {});
 
   return { client, sessionId, targetId, authenticatorId, cdpUrl, sessions };
 }
@@ -769,12 +755,22 @@ async function removeVirtualAuthenticator(cdpHandle) {
           { authenticatorId: session.authenticatorId },
           sessionId,
         );
-      } catch { /* teardown race */ }
+      } catch {
+        /* teardown race */
+      }
       removedAuthenticators.add(ownerKey);
     }
 
-    try { await cdpHandle.client.send("WebAuthn.disable", {}, sessionId); } catch { /* */ }
-    try { await cdpHandle.client.send("Target.detachFromTarget", { sessionId }); } catch { /* */ }
+    try {
+      await cdpHandle.client.send("WebAuthn.disable", {}, sessionId);
+    } catch {
+      /* */
+    }
+    try {
+      await cdpHandle.client.send("Target.detachFromTarget", { sessionId });
+    } catch {
+      /* */
+    }
   }
 
   await cdpHandle.client.close().catch(() => {});
@@ -880,15 +876,17 @@ async function verifyWalletFlow(session, cdpPort, baseUrl, outputDir, cdpHandle,
   let walletAddress = "not-found";
 
   while (Date.now() < deadline) {
-    walletAddress = normalizeEvalString(evalInBrowser(
-      session,
-      cdpPort,
-      `(() => {
+    walletAddress = normalizeEvalString(
+      evalInBrowser(
+        session,
+        cdpPort,
+        `(() => {
         const text = document.body.innerText;
         const match = text.match(/C[A-Z0-9]{2,4}\\.{3}[A-Z0-9]{3,4}/);
         return match ? match[0] : "not-found";
       })()`,
-    ));
+      ),
+    );
     if (walletAddress !== "not-found") break;
     await sleep(1000);
   }
@@ -924,10 +922,16 @@ async function verifyWalletFlow(session, cdpPort, baseUrl, outputDir, cdpHandle,
         return addrPara?.textContent?.trim() ?? "";
       })()`,
     );
-    fullAddress = normalizeEvalString(rawAddr).replace(/^"+|"+$/g, "").trim();
+    fullAddress = normalizeEvalString(rawAddr)
+      .replace(/^"+|"+$/g, "")
+      .trim();
 
     // Close dropdown via mousedown on document body
-    evalInBrowser(session, cdpPort, `document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))`);
+    evalInBrowser(
+      session,
+      cdpPort,
+      `document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))`,
+    );
     await sleep(500);
   }
 
@@ -940,7 +944,9 @@ async function verifyWalletFlow(session, cdpPort, baseUrl, outputDir, cdpHandle,
   };
 
   if (!walletConnected) {
-    log(`  Wallet creation may have failed. Address: ${walletAddress}, Credentials: ${credentials.length}`);
+    log(
+      `  Wallet creation may have failed. Address: ${walletAddress}, Credentials: ${credentials.length}`,
+    );
   } else {
     log(`  Wallet connected: ${walletAddress} (${credentials.length} credential(s))`);
     if (fullAddress) log(`  Full address: ${fullAddress}`);
@@ -997,25 +1003,29 @@ async function verifyAirdrop(session, cdpPort, baseUrl, outputDir, summary) {
 
   const balDeadline = Date.now() + 30_000;
   while (Date.now() < balDeadline) {
-    const startEnabled = normalizeEvalString(evalInBrowser(
-      session,
-      cdpPort,
-      `(() => {
+    const startEnabled = normalizeEvalString(
+      evalInBrowser(
+        session,
+        cdpPort,
+        `(() => {
         const buttons = [...document.querySelectorAll("button")];
         const start = buttons.find(b => b.textContent.toLowerCase().includes("start game"));
         return start && !start.disabled ? "enabled" : "disabled";
       })()`,
-    ));
+      ),
+    );
     if (startEnabled === "enabled") {
       log("  Start Game button enabled -- balance loaded");
       break;
     }
 
-    const balText = normalizeEvalString(evalInBrowser(
-      session,
-      cdpPort,
-      `document.body.innerText.match(/PHANTOM\\s*Balance\\s+([\\d,.]+)/i)?.[1] ?? "0"`,
-    ));
+    const balText = normalizeEvalString(
+      evalInBrowser(
+        session,
+        cdpPort,
+        `document.body.innerText.match(/PHANTOM\\s*Balance\\s+([\\d,.]+)/i)?.[1] ?? "0"`,
+      ),
+    );
     if (balText && parseFloat(String(balText).replace(/,/g, "")) > 0) {
       log(`  Balance loaded: ${balText}`);
       break;
@@ -1036,9 +1046,7 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
   log("Testing game flow...");
 
   // Make sure we're on the lobby (use SPA nav, never full reload)
-  const currentPath = normalizeEvalString(
-    evalInBrowser(session, cdpPort, `location.pathname`),
-  );
+  const currentPath = normalizeEvalString(evalInBrowser(session, cdpPort, `location.pathname`));
   if (currentPath !== "/") {
     await spaNavigate(session, cdpPort, "/");
     await sleep(500);
@@ -1065,19 +1073,18 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
   const startDeadline = Date.now() + 60_000;
   let onGamePage = false;
   while (Date.now() < startDeadline) {
-    const currentPath = normalizeEvalString(
-      evalInBrowser(session, cdpPort, `location.pathname`),
-    );
+    const currentPath = normalizeEvalString(evalInBrowser(session, cdpPort, `location.pathname`));
     if (currentPath.startsWith("/play/")) {
       onGamePage = true;
       break;
     }
 
     // Check for error toast (game start failure)
-    const errorToast = normalizeEvalString(evalInBrowser(
-      session,
-      cdpPort,
-      `(() => {
+    const errorToast = normalizeEvalString(
+      evalInBrowser(
+        session,
+        cdpPort,
+        `(() => {
         const toasts = document.querySelectorAll("[role='alert'], [data-toast]");
         for (const t of toasts) {
           const text = t.textContent?.toLowerCase() ?? "";
@@ -1089,7 +1096,8 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
         if (startBtn) return "button_reset:" + startBtn.textContent.trim().slice(0, 50);
         return "";
       })()`,
-    ));
+      ),
+    );
     if (errorToast && errorToast.startsWith("button_reset:") && !errorToast.includes("Starting")) {
       log(`  Start Game button reset — tx may have failed: ${errorToast}`);
       break;
@@ -1111,9 +1119,7 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
 
   await capturePageArtifacts(session, cdpPort, outputDir, "game-board");
 
-  const gameUrl = normalizeEvalString(
-    evalInBrowser(session, cdpPort, "location.pathname"),
-  );
+  const gameUrl = normalizeEvalString(evalInBrowser(session, cdpPort, "location.pathname"));
   const gameId = gameUrl.split("/").pop();
   log(`  Game started on-chain: ${gameId}`);
 
@@ -1177,10 +1183,11 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
     const txDeadline = Date.now() + 30_000;
     let txDone = false;
     while (Date.now() < txDeadline) {
-      const state = normalizeEvalString(evalInBrowser(
-        session,
-        cdpPort,
-        `(() => {
+      const state = normalizeEvalString(
+        evalInBrowser(
+          session,
+          cdpPort,
+          `(() => {
           const path = location.pathname;
           if (path.startsWith("/results/")) return "results";
           const chainText = document.body.innerText.toLowerCase();
@@ -1189,9 +1196,17 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
           const rows = document.querySelectorAll("[class*='gap-2'] > div");
           return rows.length > ${gi} ? "ready" : "loading";
         })()`,
-      ));
-      if (state === "results") { gameOver = true; txDone = true; break; }
-      if (state === "ready") { txDone = true; break; }
+        ),
+      );
+      if (state === "results") {
+        gameOver = true;
+        txDone = true;
+        break;
+      }
+      if (state === "ready") {
+        txDone = true;
+        break;
+      }
       await sleep(1000);
     }
     if (!txDone) {
@@ -1202,9 +1217,7 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
     roundsPlayed += 1;
 
     // Check if game ended (navigated to results)
-    const pathNow = normalizeEvalString(
-      evalInBrowser(session, cdpPort, "location.pathname"),
-    );
+    const pathNow = normalizeEvalString(evalInBrowser(session, cdpPort, "location.pathname"));
     if (pathNow.startsWith("/results/")) {
       gameOver = true;
       break;
@@ -1238,9 +1251,7 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
 async function verifyResultsPage(session, cdpPort, baseUrl, outputDir, summary) {
   log("Verifying results page...");
 
-  let currentPath = normalizeEvalString(
-    evalInBrowser(session, cdpPort, "location.pathname"),
-  );
+  let currentPath = normalizeEvalString(evalInBrowser(session, cdpPort, "location.pathname"));
 
   // If not on results yet, give up to force navigation
   if (!currentPath.startsWith("/results/")) {
@@ -1266,14 +1277,10 @@ async function verifyResultsPage(session, cdpPort, baseUrl, outputDir, summary) 
   }
 
   try {
-    currentPath = normalizeEvalString(
-      evalInBrowser(session, cdpPort, "location.pathname"),
-    );
+    currentPath = normalizeEvalString(evalInBrowser(session, cdpPort, "location.pathname"));
   } catch {
     await sleep(2000);
-    currentPath = normalizeEvalString(
-      evalInBrowser(session, cdpPort, "location.pathname"),
-    );
+    currentPath = normalizeEvalString(evalInBrowser(session, cdpPort, "location.pathname"));
   }
 
   if (!currentPath.startsWith("/results/")) {
@@ -1283,29 +1290,24 @@ async function verifyResultsPage(session, cdpPort, baseUrl, outputDir, summary) 
   }
 
   // Results page content checks
-  const hasRounds = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.toLowerCase().includes("rounds")`,
-  ) === "true";
+  const hasRounds =
+    evalInBrowser(session, cdpPort, `document.body.innerText.toLowerCase().includes("rounds")`) ===
+    "true";
 
-  const hasSeals = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.toLowerCase().includes("seals")`,
-  ) === "true";
+  const hasSeals =
+    evalInBrowser(session, cdpPort, `document.body.innerText.toLowerCase().includes("seals")`) ===
+    "true";
 
-  const hasPayout = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.toLowerCase().includes("payout")`,
-  ) === "true";
+  const hasPayout =
+    evalInBrowser(session, cdpPort, `document.body.innerText.toLowerCase().includes("payout")`) ===
+    "true";
 
-  const hasPlayAgain = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.toLowerCase().includes("play again")`,
-  ) === "true";
+  const hasPlayAgain =
+    evalInBrowser(
+      session,
+      cdpPort,
+      `document.body.innerText.toLowerCase().includes("play again")`,
+    ) === "true";
 
   // Wait for on-chain settlement (proof generation + settle_game tx)
   // The SettlementStatus component shows progress stages
@@ -1317,10 +1319,11 @@ async function verifyResultsPage(session, cdpPort, baseUrl, outputDir, summary) 
     let lastStatus = "unknown";
 
     while (Date.now() < settleDeadline) {
-      lastStatus = normalizeEvalString(evalInBrowser(
-        session,
-        cdpPort,
-        `(() => {
+      lastStatus = normalizeEvalString(
+        evalInBrowser(
+          session,
+          cdpPort,
+          `(() => {
           const text = document.body.innerText.toLowerCase();
           if (text.includes("settled on-chain") || text.includes("view on stellar")) return "settled";
           if (text.includes("settlement failed")) return "error";
@@ -1330,7 +1333,8 @@ async function verifyResultsPage(session, cdpPort, baseUrl, outputDir, summary) 
           if (text.includes("demo mode")) return "demo";
           return "unknown";
         })()`,
-      ));
+        ),
+      );
 
       if (lastStatus === "settled") {
         settlementDone = true;
@@ -1379,33 +1383,33 @@ async function verifyNavigation(session, cdpPort, baseUrl, outputDir, summary) {
   // How to Play — use SPA nav link from bottom nav
   await spaNavigate(session, cdpPort, "/how-to-play");
   await sleep(500);
-  const hasHowToPlay = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.toLowerCase().includes("how to play")`,
-  ) === "true";
+  const hasHowToPlay =
+    evalInBrowser(
+      session,
+      cdpPort,
+      `document.body.innerText.toLowerCase().includes("how to play")`,
+    ) === "true";
   assertTrue(hasHowToPlay, "How to Play page did not render");
   await capturePageArtifacts(session, cdpPort, outputDir, "how-to-play");
 
   // Leaderboard
   await spaNavigate(session, cdpPort, "/leaderboard");
   await sleep(500);
-  const hasLeaderboard = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.toLowerCase().includes("leaderboard")`,
-  ) === "true";
+  const hasLeaderboard =
+    evalInBrowser(
+      session,
+      cdpPort,
+      `document.body.innerText.toLowerCase().includes("leaderboard")`,
+    ) === "true";
   assertTrue(hasLeaderboard, "Leaderboard page did not render");
   await capturePageArtifacts(session, cdpPort, outputDir, "leaderboard");
 
   // Profile
   await spaNavigate(session, cdpPort, "/profile");
   await sleep(500);
-  const hasProfile = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.toLowerCase().includes("profile")`,
-  ) === "true";
+  const hasProfile =
+    evalInBrowser(session, cdpPort, `document.body.innerText.toLowerCase().includes("profile")`) ===
+    "true";
   assertTrue(hasProfile, "Profile page did not render");
   await capturePageArtifacts(session, cdpPort, outputDir, "profile");
 
@@ -1426,18 +1430,12 @@ async function verifySessionKeyUI(session, cdpPort, outputDir, summary) {
   log("Verifying session key UI...");
 
   // The SessionKeyBadge should show "Quick Sign" when no session key is active
-  const hasQuickSign = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.includes("Quick Sign")`,
-  ) === "true";
+  const hasQuickSign =
+    evalInBrowser(session, cdpPort, `document.body.innerText.includes("Quick Sign")`) === "true";
 
   // Or it may show "Session" if a key is already active
-  const hasSessionBadge = evalInBrowser(
-    session,
-    cdpPort,
-    `document.body.innerText.includes("Session")`,
-  ) === "true";
+  const hasSessionBadge =
+    evalInBrowser(session, cdpPort, `document.body.innerText.includes("Session")`) === "true";
 
   const badgeFound = hasQuickSign || hasSessionBadge;
   summary.sessionKey.badgeFound = badgeFound;
@@ -1562,13 +1560,7 @@ async function main() {
       // Stay on the lobby — wallet creation doesn't navigate away.
       // Trigger airdrop and wait for balance.
       summary.lastStep = "airdrop";
-      await verifyAirdrop(
-        args.session,
-        cdpPort,
-        args.baseUrl,
-        args.outputDir,
-        summary,
-      );
+      await verifyAirdrop(args.session, cdpPort, args.baseUrl, args.outputDir, summary);
     }
 
     // Step 3b: Verify session key UI is present (if wallet connected)
@@ -1579,33 +1571,15 @@ async function main() {
 
     // Step 4: Test game flow (start game, play guesses, reach results)
     summary.lastStep = "game-flow";
-    await verifyGameFlow(
-      args.session,
-      cdpPort,
-      args.baseUrl,
-      args.outputDir,
-      summary,
-    );
+    await verifyGameFlow(args.session, cdpPort, args.baseUrl, args.outputDir, summary);
 
     // Step 5: Verify results page + on-chain settlement
     summary.lastStep = "results-page";
-    await verifyResultsPage(
-      args.session,
-      cdpPort,
-      args.baseUrl,
-      args.outputDir,
-      summary,
-    );
+    await verifyResultsPage(args.session, cdpPort, args.baseUrl, args.outputDir, summary);
 
     // Step 6: Navigate to other pages (SPA navigation)
     summary.lastStep = "navigation";
-    await verifyNavigation(
-      args.session,
-      cdpPort,
-      args.baseUrl,
-      args.outputDir,
-      summary,
-    );
+    await verifyNavigation(args.session, cdpPort, args.baseUrl, args.outputDir, summary);
 
     // Step 7: Collect browser logs
     summary.lastStep = "logs";
@@ -1615,7 +1589,9 @@ async function main() {
     summary.lastStep = "done";
 
     if (logs.errors.trim().length > 0) {
-      log(`WARNING: Browser errors captured. See ${join(args.outputDir, "agent-browser-errors.txt")}`);
+      log(
+        `WARNING: Browser errors captured. See ${join(args.outputDir, "agent-browser-errors.txt")}`,
+      );
     }
 
     await writeJsonFile(join(args.outputDir, "summary.json"), summary);
@@ -1626,11 +1602,15 @@ async function main() {
 
     try {
       await capturePageArtifacts(args.session, cdpPort, args.outputDir, "failure");
-    } catch { /* ignore secondary capture failures */ }
+    } catch {
+      /* ignore secondary capture failures */
+    }
 
     try {
       await captureBrowserLogs(args.session, cdpPort, args.outputDir, "failure");
-    } catch { /* ignore secondary capture failures */ }
+    } catch {
+      /* ignore secondary capture failures */
+    }
 
     await writeJsonFile(join(args.outputDir, "summary.json"), summary);
     throw error;

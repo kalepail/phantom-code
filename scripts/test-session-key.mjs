@@ -51,8 +51,8 @@ console.log(`  Signature (64 bytes hex):  ${testSigHex}`);
 try {
   const result = execSync(
     `stellar contract invoke --id "${ED25519_VERIFIER}" --source deployer --network ${NETWORK} ` +
-    `-- verify --signature_payload ${testPayloadHex} --key_data ${testPubKey} --sig_data ${testSigHex}`,
-    { encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"] }
+      `-- verify --signature_payload ${testPayloadHex} --key_data ${testPubKey} --sig_data ${testSigHex}`,
+    { encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"] },
   ).trim();
   console.log(`  Verifier result: ${result}`);
   if (result.includes("true")) {
@@ -106,7 +106,9 @@ console.log(`  Re-decoded bytes length: ${reDecoded.bytes().length}`);
 if (reDecoded.bytes().length === 64) {
   console.log("  ✅ Sig data round-trips correctly (64 bytes)");
 } else {
-  console.log(`  ❌ Sig data round-trip failed: expected 64 bytes, got ${reDecoded.bytes().length}`);
+  console.log(
+    `  ❌ Sig data round-trip failed: expected 64 bytes, got ${reDecoded.bytes().length}`,
+  );
 }
 
 // ── Test 3: Compare with SAK's buildSignatureMapEntry format ────────
@@ -147,7 +149,7 @@ const testInvocation = new xdr.SorobanAuthorizedInvocation({
       contractAddress: Address.fromString(env.VITE_PHANTOM_CONTRACT_ID).toScAddress(),
       functionName: "start_game",
       args: [],
-    })
+    }),
   ),
   subInvocations: [],
 });
@@ -158,7 +160,7 @@ const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
     nonce: testNonce,
     signatureExpirationLedger: testExpiration,
     invocation: testInvocation,
-  })
+  }),
 );
 
 const payload = hash(preimage.toXDR());
@@ -167,7 +169,9 @@ console.log(`  Preimage hash (hex): ${Buffer.from(payload).toString("hex")}`);
 
 // Sign with ed25519
 const ed25519Sig = sessionKeypair.sign(payload);
-console.log(`  Ed25519 signature (hex): ${Buffer.from(ed25519Sig).toString("hex").slice(0, 32)}...`);
+console.log(
+  `  Ed25519 signature (hex): ${Buffer.from(ed25519Sig).toString("hex").slice(0, 32)}...`,
+);
 
 // Verify locally
 try {

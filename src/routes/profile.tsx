@@ -26,9 +26,7 @@ export default function ProfilePage() {
           <User size={18} className="text-primary" />
         </div>
         <div>
-          <h2 className="font-mono text-xl font-bold text-foreground">
-            Profile
-          </h2>
+          <h2 className="font-mono text-xl font-bold text-foreground">Profile</h2>
           <p className="font-mono text-xs text-muted truncate">
             {walletState.connected && walletState.address
               ? `${walletState.address.slice(0, 6)}...${walletState.address.slice(-4)}`
@@ -107,9 +105,7 @@ export default function ProfilePage() {
       ) : (
         <div className="mt-auto">
           <div className="w-full p-2 px-3 bg-[rgba(240,200,74,0.06)] border border-dashed border-[rgba(240,200,74,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
-            <span className="font-mono text-xs font-semibold text-echo">
-              Connect Wallet
-            </span>
+            <span className="font-mono text-xs font-semibold text-echo">Connect Wallet</span>
             <span className="text-xs text-faint">
               Connect your passkey wallet to view on-chain stats
             </span>
@@ -139,9 +135,7 @@ function StatCard({
       >
         {value}
       </span>
-      <span className="font-mono text-xs text-muted uppercase tracking-[0.06em]">
-        {label}
-      </span>
+      <span className="font-mono text-xs text-muted uppercase tracking-[0.06em]">{label}</span>
     </div>
   );
 }

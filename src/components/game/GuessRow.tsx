@@ -12,9 +12,7 @@ interface GuessRowProps {
 export default function GuessRow({ guess, feedback, roundNum, revealing }: GuessRowProps) {
   return (
     <div className="flex items-center gap-2 p-2 bg-surface rounded-[10px] border border-border animate-row-enter min-h-[52px]">
-      <span className="font-mono text-xs text-faint w-5 text-center shrink-0">
-        {roundNum}
-      </span>
+      <span className="font-mono text-xs text-faint w-5 text-center shrink-0">{roundNum}</span>
       <div className="flex gap-1 flex-1 justify-center">
         {guess.map((digit, i) => {
           const isSeal = feedback.seals[i];
@@ -40,7 +38,10 @@ export default function GuessRow({ guess, feedback, roundNum, revealing }: Guess
           );
         })}
       </div>
-      <div className={cn("shrink-0 ml-1", revealing && "animate-peg-reveal")} style={revealing ? { animationDelay: "600ms" } : undefined}>
+      <div
+        className={cn("shrink-0 ml-1", revealing && "animate-peg-reveal")}
+        style={revealing ? { animationDelay: "600ms" } : undefined}
+      >
         <span className="font-mono text-xs text-faint leading-tight">
           <span className="text-seal font-semibold">{feedback.sealCount}S</span>{" "}
           <span className="text-echo font-semibold">{feedback.echoCount}E</span>

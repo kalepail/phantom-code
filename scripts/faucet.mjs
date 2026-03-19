@@ -21,7 +21,9 @@ const ONCE_ADDRESS = process.argv.find((_, i, a) => a[i - 1] === "--once");
 // Read contract ID from .dev.vars or env
 function getContractId() {
   try {
-    const vars = execSync("cat .dev.vars 2>/dev/null || cat .env.local 2>/dev/null || true", { encoding: "utf8" });
+    const vars = execSync("cat .dev.vars 2>/dev/null || cat .env.local 2>/dev/null || true", {
+      encoding: "utf8",
+    });
     const match = vars.match(/PHANTOM_CONTRACT_ID=(\S+)/);
     return match?.[1] ?? process.env.PHANTOM_CONTRACT_ID;
   } catch {
@@ -46,7 +48,12 @@ async function mintPhantom(address) {
     return { status: "ok", message: "1,000 PHANTOM airdropped!", address };
   } catch (err) {
     const stderr = err.stderr ?? err.message ?? String(err);
-    if (stderr.includes("#13") || stderr.includes("#11") || stderr.includes("SignupAlreadyClaimed") || stderr.includes("Already")) {
+    if (
+      stderr.includes("#13") ||
+      stderr.includes("#11") ||
+      stderr.includes("SignupAlreadyClaimed") ||
+      stderr.includes("Already")
+    ) {
       console.log(`  ⚠️ Already claimed for ${address}`);
       return { error: "Signup bonus already claimed for this wallet" };
     }

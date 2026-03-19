@@ -21,8 +21,7 @@ type SettlementState =
 export default function ResultsPage() {
   const navigate = useNavigate();
   const { playSFX } = useAudio();
-  const { gameState, getPayoutInfo, getShareCard, resetGame, settleGame } =
-    useGameContext();
+  const { gameState, getPayoutInfo, getShareCard, resetGame, settleGame } = useGameContext();
   const { state: walletState } = useWallet();
   const { generateProof, stage: proofStage, stageMessage: proofMessage } = useProver();
   const [settlement, setSettlement] = useState<SettlementState>({ status: "idle" });
@@ -110,17 +109,13 @@ export default function ResultsPage() {
             <span className="font-mono text-lg font-bold text-foreground tabular-nums">
               {gameState.currentRound}
             </span>
-            <span className="text-xs text-muted uppercase tracking-[0.08em]">
-              Rounds
-            </span>
+            <span className="text-xs text-muted uppercase tracking-[0.08em]">Rounds</span>
           </div>
           <div className="flex flex-col items-center gap-0.5">
             <span className="font-mono text-lg font-bold text-foreground tabular-nums">
               {gameState.sealedCount}/4
             </span>
-            <span className="text-xs text-muted uppercase tracking-[0.08em]">
-              Seals
-            </span>
+            <span className="text-xs text-muted uppercase tracking-[0.08em]">Seals</span>
           </div>
           <div className="flex flex-col items-center gap-0.5">
             <span
@@ -134,20 +129,12 @@ export default function ResultsPage() {
                   ? `-${info.wager}`
                   : "\u2014"}
             </span>
-            <span className="text-xs text-muted uppercase tracking-[0.08em]">
-              Payout
-            </span>
+            <span className="text-xs text-muted uppercase tracking-[0.08em]">Payout</span>
           </div>
         </div>
 
         {/* Payout breakdown */}
-        {info && (
-          <PayoutBreakdown
-            info={info}
-            won={gameState.won}
-            tierLabel={tierConfig.label}
-          />
-        )}
+        {info && <PayoutBreakdown info={info} won={gameState.won} tierLabel={tierConfig.label} />}
 
         {/* Share card */}
         <ShareCard
@@ -166,9 +153,7 @@ export default function ResultsPage() {
           />
         ) : (
           <div className="w-full p-2 px-3 bg-[rgba(240,200,74,0.06)] border border-dashed border-[rgba(240,200,74,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
-            <span className="font-mono text-xs font-semibold text-echo">
-              Demo Mode
-            </span>
+            <span className="font-mono text-xs font-semibold text-echo">Demo Mode</span>
             <span className="text-xs text-faint">
               Connect a wallet to settle games on-chain and earn real PHANTOM
             </span>
@@ -200,27 +185,29 @@ function SettlementStatus({
           <span className="font-mono text-xs font-semibold text-foreground">
             On-chain Settlement
           </span>
-          <span className="text-xs text-muted">
-            Preparing settlement...
-          </span>
+          <span className="text-xs text-muted">Preparing settlement...</span>
         </div>
       );
     case "proving": {
       const displayMessage = proofMessage ?? settlement.message;
       const progressWidth =
-        proofStage === "loading" ? "20%" :
-        proofStage === "compiling" ? "35%" :
-        proofStage === "witnessing" ? "50%" :
-        proofStage === "proving" ? "80%" :
-        proofStage === "done" ? "100%" : "10%";
+        proofStage === "loading"
+          ? "20%"
+          : proofStage === "compiling"
+            ? "35%"
+            : proofStage === "witnessing"
+              ? "50%"
+              : proofStage === "proving"
+                ? "80%"
+                : proofStage === "done"
+                  ? "100%"
+                  : "10%";
       return (
         <div className="w-full p-2 px-3 bg-[rgba(74,180,240,0.06)] border border-[rgba(74,180,240,0.25)] rounded-[10px] flex flex-col gap-1 items-start">
           <span className="font-mono text-xs font-semibold text-foreground">
             Generating ZK Proof...
           </span>
-          <span className="text-xs text-muted">
-            {displayMessage}
-          </span>
+          <span className="text-xs text-muted">{displayMessage}</span>
           <div className="w-full bg-[rgba(255,255,255,0.05)] rounded-full h-1 mt-0.5">
             <div
               className="bg-[rgba(74,180,240,0.6)] h-1 rounded-full transition-all duration-500"
@@ -236,17 +223,13 @@ function SettlementStatus({
           <span className="font-mono text-xs font-semibold text-foreground">
             Submitting to Soroban...
           </span>
-          <span className="text-xs text-muted">
-            Signing and submitting settle_game transaction
-          </span>
+          <span className="text-xs text-muted">Signing and submitting settle_game transaction</span>
         </div>
       );
     case "settled":
       return (
         <div className="w-full p-2 px-3 bg-[rgba(74,240,120,0.06)] border border-[rgba(74,240,120,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
-          <span className="font-mono text-xs font-semibold text-foreground">
-            Settled On-chain
-          </span>
+          <span className="font-mono text-xs font-semibold text-foreground">Settled On-chain</span>
           <a
             href={`https://stellar.expert/explorer/testnet/tx/${settlement.txHash}`}
             target="_blank"
@@ -260,12 +243,8 @@ function SettlementStatus({
     case "error":
       return (
         <div className="w-full p-2 px-3 bg-[rgba(240,74,74,0.06)] border border-[rgba(240,74,74,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
-          <span className="font-mono text-xs font-semibold text-loss">
-            Settlement Failed
-          </span>
-          <span className="text-xs text-muted">
-            {settlement.message}
-          </span>
+          <span className="font-mono text-xs font-semibold text-loss">Settlement Failed</span>
+          <span className="text-xs text-muted">{settlement.message}</span>
         </div>
       );
   }

@@ -32,57 +32,50 @@ export function useProver() {
     };
   }, []);
 
-  const generateProof = useCallback(
-    async (inputs: ProofInputs): Promise<ProofResult> => {
-      // Lazily create prover
-      if (!proverRef.current) {
-        proverRef.current = createProver();
-      }
+  const generateProof = useCallback(async (inputs: ProofInputs): Promise<ProofResult> => {
+    // Lazily create prover
+    if (!proverRef.current) {
+      proverRef.current = createProver();
+    }
 
-      setState({
-        proving: true,
-        proofResult: null,
-        error: null,
-        stage: "loading",
-        stageMessage: "Initializing...",
+    setState({
+      proving: true,
+      proofResult: null,
+      error: null,
+      stage: "loading",
+      stageMessage: "Initializing...",
+    });
+
+    try {
+      const result = await proverRef.current.generateProof(inputs, (stage, message) => {
+        setState((prev) => ({
+          ...prev,
+          stage,
+          stageMessage: message,
+        }));
       });
 
-      try {
-        const result = await proverRef.current.generateProof(
-          inputs,
-          (stage, message) => {
-            setState((prev) => ({
-              ...prev,
-              stage,
-              stageMessage: message,
-            }));
-          },
-        );
+      setState({
+        proving: false,
+        proofResult: result,
+        error: null,
+        stage: "done",
+        stageMessage: "Proof generated",
+      });
 
-        setState({
-          proving: false,
-          proofResult: result,
-          error: null,
-          stage: "done",
-          stageMessage: "Proof generated",
-        });
-
-        return result;
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Proof generation failed";
-        setState({
-          proving: false,
-          proofResult: null,
-          error: message,
-          stage: null,
-          stageMessage: null,
-        });
-        throw err;
-      }
-    },
-    [],
-  );
+      return result;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Proof generation failed";
+      setState({
+        proving: false,
+        proofResult: null,
+        error: message,
+        stage: null,
+        stageMessage: null,
+      });
+      throw err;
+    }
+  }, []);
 
   const clearProof = useCallback(() => {
     setState({

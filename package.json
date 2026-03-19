@@ -7,7 +7,12 @@
     "dev:faucet": "node scripts/faucet.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "npx tsc --noEmit && cargo test --manifest-path contracts/phantom_game/Cargo.toml && nargo test --program-dir circuits/phantomcode",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt --write",
+    "fmt:check": "oxfmt --check",
+    "check": "tsc --noEmit && oxlint && oxfmt --check",
+    "test": "tsc --noEmit && cargo test --manifest-path contracts/phantom_game/Cargo.toml && nargo test --program-dir circuits/phantomcode",
     "test:parity": "npx tsx scripts/test-poseidon2-parity.ts && npx tsx scripts/test-codegen-parity.ts",
     "test:e2e": "node scripts/e2e-smoke.mjs"
   },
@@ -30,13 +35,15 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "latest",
     "@cloudflare/workers-types": "^4.20260316.1",
-    "@tailwindcss/vite": "latest",
+    "@tailwindcss/vite": "4.2.2",
     "@types/react": "latest",
     "@types/react-dom": "latest",
-    "@vitejs/plugin-react": "^4.0.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "oxfmt": "^0.41.0",
+    "oxlint": "^1.56.0",
     "tailwindcss": "latest",
     "typescript": "latest",
-    "vite": "^6.0.0",
+    "vite": "^8.0.0",
     "wrangler": "^4.74.0"
   }
 }

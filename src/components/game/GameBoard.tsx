@@ -1,9 +1,4 @@
-import {
-  useState,
-  useCallback,
-  useEffect,
-  useRef,
-} from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -27,30 +22,19 @@ interface GameBoardProps {
   onGiveUp: () => void;
 }
 
-export default function GameBoard({
-  gameState,
-  onSubmitGuessOnChain,
-  onGiveUp,
-}: GameBoardProps) {
+export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }: GameBoardProps) {
   const navigate = useNavigate();
   const { playSFX } = useAudio();
   const { showToast } = useToast();
   const boardRef = useRef<HTMLDivElement>(null);
 
-  const [currentInput, setCurrentInput] = useState<(number | null)[]>([
-    null,
-    null,
-    null,
-    null,
-  ]);
+  const [currentInput, setCurrentInput] = useState<(number | null)[]>([null, null, null, null]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [shaking, setShaking] = useState(false);
   const [commitPhase, setCommitPhase] = useState<CommitPhase>("idle");
   const [txConfirmed, setTxConfirmed] = useState(false);
   const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
-  const [proofStatus, setProofStatus] = useState<
-    "idle" | "proving" | "settling" | "done"
-  >("idle");
+  const [proofStatus] = useState<"idle" | "proving" | "settling" | "done">("idle");
 
   const isCommitting = commitPhase === "committing";
   const isRevealing = commitPhase === "revealing";
@@ -131,10 +115,7 @@ export default function GameBoard({
   const handleDelete = useCallback(() => {
     if (gameState.gameOver || isRevealing) return;
 
-    if (
-      currentInput[activeSlot] !== null &&
-      !gameState.lockedPositions[activeSlot]
-    ) {
+    if (currentInput[activeSlot] !== null && !gameState.lockedPositions[activeSlot]) {
       playSFX("delete");
       setCurrentInput((prev) => {
         const next = [...prev];
@@ -155,7 +136,14 @@ export default function GameBoard({
         }
       }
     }
-  }, [activeSlot, currentInput, gameState.gameOver, gameState.lockedPositions, isRevealing, playSFX]);
+  }, [
+    activeSlot,
+    currentInput,
+    gameState.gameOver,
+    gameState.lockedPositions,
+    isRevealing,
+    playSFX,
+  ]);
 
   const handleSubmitResult = useCallback(
     (result: GuessResult) => {
@@ -173,7 +161,6 @@ export default function GameBoard({
         setCommitPhase("idle");
         setRevealingIndex(null);
         setTxConfirmed(false);
-
       }, 800);
 
       if (result.gameOver) {
@@ -301,9 +288,7 @@ export default function GameBoard({
     playSFX,
   ]);
 
-  const displayRound = gameState.gameOver
-    ? gameState.currentRound
-    : gameState.currentRound + 1;
+  const displayRound = gameState.gameOver ? gameState.currentRound : gameState.currentRound + 1;
 
   const allFilled = currentInput.every((v) => v !== null);
 
@@ -313,8 +298,7 @@ export default function GameBoard({
       <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
         <div className="flex items-center">
           <span className="font-mono text-sm font-semibold text-foreground">
-            Round{" "}
-            <span>{displayRound}</span>
+            Round <span>{displayRound}</span>
             <span className="text-faint font-normal">/{gameState.maxRounds}</span>
           </span>
         </div>
@@ -365,10 +349,7 @@ export default function GameBoard({
       {!gameState.gameOver && (
         <>
           <div
-            className={cn(
-              "px-4 py-3 border-t border-border shrink-0",
-              shaking && "animate-shake",
-            )}
+            className={cn("px-4 py-3 border-t border-border shrink-0", shaking && "animate-shake")}
           >
             <div className="flex justify-center gap-3">
               {currentInput.map((val, i) => (

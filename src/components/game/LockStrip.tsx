@@ -12,9 +12,7 @@ export default function LockStrip({ lockedPositions }: LockStripProps) {
           key={i}
           className={cn(
             "flex items-center justify-center w-8 h-8 rounded-full border-[1.5px] transition-all duration-300",
-            locked
-              ? "border-seal bg-primary-dim"
-              : "border-border",
+            locked ? "border-seal bg-primary-dim" : "border-border",
           )}
         >
           <span

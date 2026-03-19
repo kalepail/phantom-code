@@ -41,16 +41,16 @@
 
 ### Stack Summary
 
-| Layer | Technology |
-|---|---|
-| On-chain game logic + vault | Stellar Soroban (Rust) |
-| Token | PHANTOM — Stellar Asset with SAC wrapper |
-| ZK proofs | Noir circuits, UltraHonk backend, single flat circuit (up to 10 rounds) |
-| On-chain proof verification | Soroban UltraHonk verifier contract |
-| Frontend | React + TanStack Query + TanStack Router, Vite (oxc/voidzero), Cloudflare Pages |
-| Wallets | Smart Account Kit (passkey-based smart wallets) |
-| Tx relay | OZ Channels (gasless transaction relay) + Launchtube (fallback) |
-| Backend | Cloudflare Workers (signup, leaderboard cache, analytics) |
+| Layer                       | Technology                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| On-chain game logic + vault | Stellar Soroban (Rust)                                                          |
+| Token                       | PHANTOM — Stellar Asset with SAC wrapper                                        |
+| ZK proofs                   | Noir circuits, UltraHonk backend, single flat circuit (up to 10 rounds)         |
+| On-chain proof verification | Soroban UltraHonk verifier contract                                             |
+| Frontend                    | React + TanStack Query + TanStack Router, Vite (oxc/voidzero), Cloudflare Pages |
+| Wallets                     | Smart Account Kit (passkey-based smart wallets)                                 |
+| Tx relay                    | OZ Channels (gasless transaction relay) + Launchtube (fallback)                 |
+| Backend                     | Cloudflare Workers (signup, leaderboard cache, analytics)                       |
 
 ---
 
@@ -80,12 +80,12 @@
 
 ### 4.1 Code and Feedback
 
-| Parameter | Value |
-|---|---|
-| Code length | 4 positions |
-| Digit range | 0–9 |
-| Code space | 10,000 possible codes |
-| Feedback | Per-position: Seal (🟢), Echo (🟡), Miss (⬛) |
+| Parameter   | Value                                         |
+| ----------- | --------------------------------------------- |
+| Code length | 4 positions                                   |
+| Digit range | 0–9                                           |
+| Code space  | 10,000 possible codes                         |
+| Feedback    | Per-position: Seal (🟢), Echo (🟡), Miss (⬛) |
 
 **Feedback definitions:**
 
@@ -137,21 +137,21 @@ Difficulty is controlled by a single transparent parameter: **number of guesses 
 
 The code space (10,000) is identical across all tiers. Fewer guesses = harder.
 
-| Tier | Max Guesses | Difficulty Factor | Profile |
-|---|---|---|---|
-| **Novice** | 10 | Low | Generous, casual play |
-| **Standard** | 7 | Medium | Balanced, baseline |
-| **Expert** | 5 | High | Tight, high-skill |
+| Tier         | Max Guesses | Difficulty Factor | Profile               |
+| ------------ | ----------- | ----------------- | --------------------- |
+| **Novice**   | 10          | Low               | Generous, casual play |
+| **Standard** | 7           | Medium            | Balanced, baseline    |
+| **Expert**   | 5           | High              | Tight, high-skill     |
 
 ### 5.2 Fixed Wagers
 
 Each tier has a **fixed wager** in PHANTOM (not a range):
 
-| Tier | Wager | Base Multiplier |
-|---|---|---|
-| Novice | 10 PHANTOM | 2× |
-| Standard | 50 PHANTOM | 5× |
-| Expert | 200 PHANTOM | 10× |
+| Tier     | Wager       | Base Multiplier |
+| -------- | ----------- | --------------- |
+| Novice   | 10 PHANTOM  | 2×              |
+| Standard | 50 PHANTOM  | 5×              |
+| Expert   | 200 PHANTOM | 10×             |
 
 Base multiplier is the payout factor applied when the player wins using all allowed guesses (worst-case win). Using fewer guesses adds a bonus on top.
 
@@ -169,14 +169,14 @@ Where `unused_guesses = max_guesses - guesses_used`.
 
 **Examples for Expert tier (5 guesses, 200 PHANTOM wager, 10× multiplier):**
 
-| Guesses Used | Unused | Bonus | Final Payout |
-|---|---|---|---|
-| 1 | 4 | +40% | 2,800 |
-| 2 | 3 | +30% | 2,600 |
-| 3 | 2 | +20% | 2,400 |
-| 4 | 1 | +10% | 2,200 |
-| 5 | 0 | +0% | 2,000 |
-| Loss | — | — | 0 (wager forfeited) |
+| Guesses Used | Unused | Bonus | Final Payout        |
+| ------------ | ------ | ----- | ------------------- |
+| 1            | 4      | +40%  | 2,800               |
+| 2            | 3      | +30%  | 2,600               |
+| 3            | 2      | +20%  | 2,400               |
+| 4            | 1      | +10%  | 2,200               |
+| 5            | 0      | +0%   | 2,000               |
+| Loss         | —      | —     | 0 (wager forfeited) |
 
 There is no speed bonus. Payout depends solely on the number of guesses used.
 
@@ -199,14 +199,14 @@ The player receives `payout` on win (includes their original wager).
 
 ### 6.1 Token Specification
 
-| Property | Value |
-|---|---|
-| Name | PHANTOM |
-| Type | Stellar Asset (classic issuance) with Stellar Asset Contract (SAC) wrapper |
-| Decimals | 7 (Stellar default) |
-| Issuer | Dedicated Stellar issuer account (locked after setup) |
-| SAC Admin | `phantom_game` contract address (for mint/burn operations) |
-| Supply model | Inflationary from signups, deflationary from losses |
+| Property     | Value                                                                      |
+| ------------ | -------------------------------------------------------------------------- |
+| Name         | PHANTOM                                                                    |
+| Type         | Stellar Asset (classic issuance) with Stellar Asset Contract (SAC) wrapper |
+| Decimals     | 7 (Stellar default)                                                        |
+| Issuer       | Dedicated Stellar issuer account (locked after setup)                      |
+| SAC Admin    | `phantom_game` contract address (for mint/burn operations)                 |
+| Supply model | Inflationary from signups, deflationary from losses                        |
 
 Reference: [Stellar Asset Contract docs](https://developers.stellar.org/docs/tokens/stellar-asset-contract), [Custom SAC Admin guide](https://developers.stellar.org/docs/build/guides/tokens/custom-sac-admin).
 
@@ -223,14 +223,17 @@ Reference: [Stellar Asset Contract docs](https://developers.stellar.org/docs/tok
 The vault is a PHANTOM pool held by the `phantom_game` contract.
 
 **Inflows:**
+
 - Player losses (forfeited wagers).
 - Initial seed funding from project treasury.
 
 **Outflows:**
+
 - Player win payouts.
 - Future: daily challenge rewards.
 
 **Safety mechanisms:**
+
 - **Exposure cap:** No single game can pay out more than `max_exposure_rate` (5%) of current vault reserves.
 - **Tier disabling:** If vault reserves fall below the minimum required to cover a tier's max possible payout, that tier is temporarily disabled.
 - **Active exposure tracking:** The contract tracks total potential payouts from all in-progress games. New games are rejected if accepting them would exceed a global exposure limit.
@@ -250,19 +253,23 @@ Neither the player nor the blockchain should be able to predict or bias the game
 Fairness is achieved through **temporal ordering**: the player commits their guess before entropy exists. There is no combined seed, no client seed, and no server seed. Each round is an independent commit-reveal cycle.
 
 **Step 1 — Player commits guess hash (via `submit_guess` TX):**
+
 - Player computes `guess_hash = Poseidon2(g0, g1, g2, g3)` locally.
 - Player submits `guess_hash` on-chain. The actual guess digits are not revealed.
 
 **Step 2 — Contract generates entropy (same `submit_guess` TX, after commitment):**
+
 - Contract generates `entropy: u64 = env.prng().gen()` using Soroban's ChaCha20 PRNG (seeded from network consensus data).
 - Contract stores both `guess_hash` and `entropy` in `RoundData` for this round.
 - Contract returns `entropy` to the player.
 
 **Step 3 — Player derives code locally:**
+
 - Player uses `entropy` + accumulated constraint state to deterministically derive the round's phantom code (three-phase algorithm: locked positions, confirmed digits, remaining fill).
 - Player computes feedback locally and updates constraints.
 
 **Why this is fair:**
+
 - The player cannot predict entropy before committing: it does not exist until `env.prng().gen()` executes during the `submit_guess` transaction, which happens after the guess hash is already recorded.
 - The player cannot change their guess after seeing entropy: the guess hash is already committed on-chain. The ZK circuit enforces that the actual guess digits match the committed hash.
 - Entropy is public on-chain (stored in `RoundData`), but this is harmless — by the time entropy is visible, the guess is already locked.
@@ -283,6 +290,7 @@ Reference: [getLedgerEntries](https://developers.stellar.org/docs/data/apis/rpc/
 ### 8.2 The Attack Without Noir
 
 If the contract computed game logic on-chain (feedback, constraints, win/loss):
+
 1. All game computation would need to happen in Soroban, consuming prohibitive resources per round.
 2. A player could claim false feedback (e.g., reporting a Miss as a Seal) since the contract would have no way to verify locally-computed results without replaying the entire game.
 3. Without a proof, the contract would need to store and verify all intermediate game state, dramatically increasing on-chain costs.
@@ -291,13 +299,13 @@ With Noir, the contract delegates all game logic to the player's browser and ver
 
 ### 8.3 What Noir Provides
 
-| Capability | Why It Matters |
-|---|---|
-| **Honest feedback verification** | The circuit proves all feedback was correctly computed from the per-round entropy and constraint model. The contract trusts the proof, not the player's claim. |
-| **Constraint consistency** | The circuit enforces that constraints accumulate correctly across rounds — locked positions stay locked, confirmed digits remain present, forbidden digits stay excluded. A player cannot selectively ignore constraints to gain an advantage. |
-| **Outcome verification** | The circuit proves the `won` flag matches actual gameplay: `won == true` if and only if some round achieved all 4 Seals. |
-| **Proof compression** | All rounds (up to 10) are verified in a single flat circuit. The contract verifies one UltraHonk proof at settlement instead of replaying game logic on-chain. |
-| **Guess integrity** | The circuit verifies that each round's actual guess digits hash to the `guess_hash` that was committed on-chain, preventing the player from retroactively changing their guess after seeing entropy. |
+| Capability                       | Why It Matters                                                                                                                                                                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Honest feedback verification** | The circuit proves all feedback was correctly computed from the per-round entropy and constraint model. The contract trusts the proof, not the player's claim.                                                                                 |
+| **Constraint consistency**       | The circuit enforces that constraints accumulate correctly across rounds — locked positions stay locked, confirmed digits remain present, forbidden digits stay excluded. A player cannot selectively ignore constraints to gain an advantage. |
+| **Outcome verification**         | The circuit proves the `won` flag matches actual gameplay: `won == true` if and only if some round achieved all 4 Seals.                                                                                                                       |
+| **Proof compression**            | All rounds (up to 10) are verified in a single flat circuit. The contract verifies one UltraHonk proof at settlement instead of replaying game logic on-chain.                                                                                 |
+| **Guess integrity**              | The circuit verifies that each round's actual guess digits hash to the `guess_hash` that was committed on-chain, preventing the player from retroactively changing their guess after seeing entropy.                                           |
 
 **Note:** Entropy is public on-chain (stored in `RoundData`) and does not need to be hidden. The commit-reveal ordering (guess committed before entropy exists) is the security mechanism, not secrecy of the entropy.
 
@@ -310,6 +318,7 @@ With Noir, the contract delegates all game logic to the player's browser and ver
 ### 8.5 Browser-Side Proof Generation
 
 Noir proofs are generated inline on the main thread in the player's browser using:
+
 - `@noir-lang/noir_js` for witness generation from circuit bytecode.
 - `@aztec/bb.js` (Barretenberg WASM) for UltraHonk proving with `keccak: true` for Soroban verifier compatibility.
 
@@ -331,21 +340,21 @@ Prove that the entire game history (all guesses, all feedback, win/loss outcome)
 
 The contract constructs public inputs from stored `RoundData` at settlement time — the player does not supply them directly. This prevents tampering.
 
-| Input | Type | Description |
-|---|---|---|
-| `guess_hashes` | `pub [Field; 10]` | Poseidon2 hashes of each round's guess digits, from on-chain `RoundData`. Padded with zeros for inactive rounds. |
-| `round_entropies` | `pub [Field; 10]` | Per-round entropy values from on-chain `RoundData`. Padded with zeros for inactive rounds. |
-| `num_rounds` | `pub u8` | Rounds actually played (must match `game.rounds_played`). |
-| `won` | `pub bool` | Whether the player cracked the code. |
-| `tier_max_guesses` | `pub u8` | 5, 7, or 10 (from tier config). |
+| Input              | Type              | Description                                                                                                      |
+| ------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `guess_hashes`     | `pub [Field; 10]` | Poseidon2 hashes of each round's guess digits, from on-chain `RoundData`. Padded with zeros for inactive rounds. |
+| `round_entropies`  | `pub [Field; 10]` | Per-round entropy values from on-chain `RoundData`. Padded with zeros for inactive rounds.                       |
+| `num_rounds`       | `pub u8`          | Rounds actually played (must match `game.rounds_played`).                                                        |
+| `won`              | `pub bool`        | Whether the player cracked the code.                                                                             |
+| `tier_max_guesses` | `pub u8`          | 5, 7, or 10 (from tier config).                                                                                  |
 
 ### 9.3 Private Inputs (Player's Browser Only)
 
-| Input | Type | Description |
-|---|---|---|
-| `guesses` | `[[u8; 4]; 10]` | Actual guess digits for each round. The circuit hashes these and asserts they match the public `guess_hashes`. |
-| `seal_flags` | `[[bool; 4]; 10]` | Per-position Seal flags for each round (computed locally by the player). |
-| `echo_flags` | `[[bool; 4]; 10]` | Per-position Echo flags for each round (computed locally by the player). |
+| Input        | Type              | Description                                                                                                    |
+| ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `guesses`    | `[[u8; 4]; 10]`   | Actual guess digits for each round. The circuit hashes these and asserts they match the public `guess_hashes`. |
+| `seal_flags` | `[[bool; 4]; 10]` | Per-position Seal flags for each round (computed locally by the player).                                       |
+| `echo_flags` | `[[bool; 4]; 10]` | Per-position Echo flags for each round (computed locally by the player).                                       |
 
 ### 9.4 Circuit Logic
 
@@ -382,14 +391,14 @@ Reference: [Noir Recursive Proofs](https://noir-lang.org/docs/noir/standard_libr
 
 ### 9.6 Estimated Circuit Size
 
-| Component | Constraints (est.) |
-|---|---|
-| Poseidon2 guess hash verification (×10) | ~2,400 |
-| Per-round constrained code generation (×10) | ~5,000 |
-| Per-round feedback computation (×10) | ~3,000 |
-| Constraint accumulation (×10) | ~2,000 |
-| Bounds checks + outcome verification | ~500 |
-| **Total** | **~13,000** |
+| Component                                   | Constraints (est.) |
+| ------------------------------------------- | ------------------ |
+| Poseidon2 guess hash verification (×10)     | ~2,400             |
+| Per-round constrained code generation (×10) | ~5,000             |
+| Per-round feedback computation (×10)        | ~3,000             |
+| Constraint accumulation (×10)               | ~2,000             |
+| Bounds checks + outcome verification        | ~500               |
+| **Total**                                   | **~13,000**        |
 
 This is well within Noir/UltraHonk's capability for browser-side proving and Soroban's verification budget. No recursive verification overhead in the current implementation.
 
@@ -399,11 +408,11 @@ This is well within Noir/UltraHonk's capability for browser-side proving and Sor
 
 ### 10.1 Contracts to Deploy
 
-| Contract | Purpose |
-|---|---|
-| `phantom_game` | Game lifecycle, vault, PHANTOM admin, config |
-| `ultrahonk_verifier` | On-chain Noir proof verification (deployed once) |
-| `PHANTOM SAC` | Stellar Asset Contract instance for PHANTOM token |
+| Contract             | Purpose                                           |
+| -------------------- | ------------------------------------------------- |
+| `phantom_game`       | Game lifecycle, vault, PHANTOM admin, config      |
+| `ultrahonk_verifier` | On-chain Noir proof verification (deployed once)  |
+| `PHANTOM SAC`        | Stellar Asset Contract instance for PHANTOM token |
 
 Reference: [UltraHonk Verifier on Soroban](https://jamesbachini.com/noir-on-stellar/), [Milestone docs](https://hackmd.io/@indextree/rJPW3jU6lx).
 
@@ -412,6 +421,7 @@ Reference: [UltraHonk Verifier on Soroban](https://jamesbachini.com/noir-on-stel
 #### Game Lifecycle
 
 **`start_game(player, tier, wager) → game_id`**
+
 - Verify `tier` is valid (max_guesses ∈ {5, 7, 10}).
 - Verify `wager` is within the tier's min/max wager range.
 - Verify vault can cover max potential payout (exposure check).
@@ -420,6 +430,7 @@ Reference: [UltraHonk Verifier on Soroban](https://jamesbachini.com/noir-on-stel
 - Return `game_id`.
 
 **`submit_guess(game_id, guess_hash) → entropy`**
+
 - Fetch game record; verify caller is the game's player.
 - Verify game is not settled and rounds_played < max_guesses.
 - Generate `entropy: u64 = env.prng().gen()` AFTER the guess hash is committed.
@@ -428,6 +439,7 @@ Reference: [UltraHonk Verifier on Soroban](https://jamesbachini.com/noir-on-stel
 - Return `entropy` to the player.
 
 **`settle_game(game_id, proof, won, num_rounds) → ()`**
+
 - Fetch game record; verify caller is the game's player.
 - Verify `num_rounds` matches `game.rounds_played`.
 - **Construct public inputs from on-chain data** (not from caller): read `guess_hash` and `entropy` from stored `RoundData` for each round, serialize as 23 × 32-byte Fields (10 guess_hashes + 10 round_entropies + num_rounds + won + tier_max_guesses).
@@ -441,17 +453,20 @@ Reference: [UltraHonk Verifier on Soroban](https://jamesbachini.com/noir-on-stel
 - Decrease vault's active exposure. Mark game settled. Update player stats. Emit event.
 
 **`refund_abandoned(game_id) → ()`**
+
 - Verify game is not settled AND `current_ledger - created_ledger > timeout_ledgers`.
 - Return `wager` to player. Mark game settled. Decrease active exposure.
 
 #### Token and Vault
 
 **`signup_bonus(player) → ()`**
+
 - Verify `Stats[player].signup_claimed == false`.
 - Mint 1,000 PHANTOM to player via SAC.
 - Set `signup_claimed = true`.
 
 **`vault_deposit(amount) → ()` (admin only)**
+
 - For initial seed funding from project treasury.
 - Transfers PHANTOM from caller to vault reserves.
 
@@ -465,30 +480,30 @@ Reference: [UltraHonk Verifier on Soroban](https://jamesbachini.com/noir-on-stel
 
 ### 10.3 Storage Layout
 
-| Key Pattern | Storage Type | Description |
-|---|---|---|
-| `Game:{id}` | Persistent | player, tier, wager, max_guesses, rounds_played, created_ledger, settled |
-| `Round:{game_id, round_index}` | Persistent | guess_hash (BytesN<32>), entropy (u64) — one entry per submitted guess |
-| `Vault` | Instance | total_reserves, active_exposure, games_active |
-| `Stats:{player}` | Persistent | games_played, wins, total_wagered, total_earned, signup_claimed |
-| `Config` | Instance | admin, token_id, verifier_id, tier configs, max_exposure_bp, timeout_ledgers, signup_bonus_amount |
-| `NextGameId` | Instance | Auto-incrementing game ID counter |
+| Key Pattern                    | Storage Type | Description                                                                                       |
+| ------------------------------ | ------------ | ------------------------------------------------------------------------------------------------- |
+| `Game:{id}`                    | Persistent   | player, tier, wager, max_guesses, rounds_played, created_ledger, settled                          |
+| `Round:{game_id, round_index}` | Persistent   | guess_hash (BytesN<32>), entropy (u64) — one entry per submitted guess                            |
+| `Vault`                        | Instance     | total_reserves, active_exposure, games_active                                                     |
+| `Stats:{player}`               | Persistent   | games_played, wins, total_wagered, total_earned, signup_claimed                                   |
+| `Config`                       | Instance     | admin, token_id, verifier_id, tier configs, max_exposure_bp, timeout_ledgers, signup_bonus_amount |
+| `NextGameId`                   | Instance     | Auto-incrementing game ID counter                                                                 |
 
 ### 10.4 Configuration Parameters
 
-| Parameter | Default | Description |
-|---|---|---|
-| `max_exposure_rate` | 500 (basis points = 5%) | Max single-game payout as % of vault |
-| `timeout_ledgers` | 720 (~1 hour) | Ledgers before abandoned game is refundable |
-| `unused_guess_bonus` | 10 (= 10%) | Payout bonus per unused guess |
+| Parameter            | Default                 | Description                                 |
+| -------------------- | ----------------------- | ------------------------------------------- |
+| `max_exposure_rate`  | 500 (basis points = 5%) | Max single-game payout as % of vault        |
+| `timeout_ledgers`    | 720 (~1 hour)           | Ledgers before abandoned game is refundable |
+| `unused_guess_bonus` | 10 (= 10%)              | Payout bonus per unused guess               |
 
 Tier-specific:
 
-| Tier ID | Max Guesses | Fixed Wager | Base Multiplier |
-|---|---|---|---|
-| 0 (Novice) | 10 | 10 PHANTOM | 2× |
-| 1 (Standard) | 7 | 50 PHANTOM | 5× |
-| 2 (Expert) | 5 | 200 PHANTOM | 10× |
+| Tier ID      | Max Guesses | Fixed Wager | Base Multiplier |
+| ------------ | ----------- | ----------- | --------------- |
+| 0 (Novice)   | 10          | 10 PHANTOM  | 2×              |
+| 1 (Standard) | 7           | 50 PHANTOM  | 5×              |
+| 2 (Expert)   | 5           | 200 PHANTOM | 10×             |
 
 ---
 
@@ -496,26 +511,28 @@ Tier-specific:
 
 ### 11.1 Stack
 
-| Layer | Technology | Purpose |
-|---|---|---|
-| UI framework | React 19+ | Component-based interface |
-| Server state | TanStack Query v5 | Contract state fetching, caching, invalidation |
-| Routing | TanStack Router | File-based routes, type-safe params |
-| Bundler | Vite + oxc (voidzero) | Fast dev/build, optimized production |
-| Hosting | Cloudflare Pages | Edge-deployed, global CDN |
-| ZK proving | `@noir-lang/noir_js` + `@aztec/bb.js` | In-browser Noir proof generation (WASM, inline on main thread) |
-| Wallet | `smart-account-kit` | Passkey-based Stellar smart wallets |
-| Tx relay | OZ Channels + Launchtube (fallback) | Gasless transaction submission |
+| Layer        | Technology                            | Purpose                                                        |
+| ------------ | ------------------------------------- | -------------------------------------------------------------- |
+| UI framework | React 19+                             | Component-based interface                                      |
+| Server state | TanStack Query v5                     | Contract state fetching, caching, invalidation                 |
+| Routing      | TanStack Router                       | File-based routes, type-safe params                            |
+| Bundler      | Vite + oxc (voidzero)                 | Fast dev/build, optimized production                           |
+| Hosting      | Cloudflare Pages                      | Edge-deployed, global CDN                                      |
+| ZK proving   | `@noir-lang/noir_js` + `@aztec/bb.js` | In-browser Noir proof generation (WASM, inline on main thread) |
+| Wallet       | `smart-account-kit`                   | Passkey-based Stellar smart wallets                            |
+| Tx relay     | OZ Channels + Launchtube (fallback)   | Gasless transaction submission                                 |
 
 ### 11.2 Key Screens
 
 **Lobby:**
+
 - PHANTOM balance display.
 - Tier selection cards (Novice / Standard / Expert) showing max guesses, fixed wager, and payout table.
 - "Play" button → initiates `start_game` transaction.
 - Vault health indicator (total reserves).
 
 **Game Board:**
+
 - Grid with rows for each guess (max 5/7/10 depending on tier).
 - 4-digit input per row (number pad or keyboard).
 - Submit button → compute guess hash → on-chain `submit_guess` TX → receive entropy → local feedback computation → animated feedback reveal.
@@ -525,6 +542,7 @@ Tier-specific:
 - Proof generation happens inline on the main thread after game ends; progress indicator shown during proving.
 
 **Results:**
+
 - Win/Loss splash with animation.
 - Payout breakdown: base payout + unused-guess bonus = final.
 - Shareable game card (emoji grid):
@@ -538,6 +556,7 @@ Tier-specific:
 - Play again button.
 
 **Profile / Leaderboard:**
+
 - Lifetime stats: games played per tier, win rate, avg guesses, total PHANTOM earned/lost.
 - Global leaderboard: best win rates, fewest average guesses, most PHANTOM earned.
 - Future: daily challenge leaderboard.
@@ -560,12 +579,12 @@ After the final round, the browser generates a single ZK proof (inline on the ma
 
 ### 12.1 Workers
 
-| Worker | Route / Trigger | Purpose |
-|---|---|---|
-| `signup` | `POST /api/signup` | Verify new wallet, trigger `signup_bonus` via OZ Channels relay, rate-limit |
-| `leaderboard` | `GET /api/leaderboard/:tier` | Cached leaderboard built from contract events |
-| `daily-seed` | Cron: `0 0 * * *` | (Future) Generate and commit daily challenge seed |
-| `analytics` | `POST /api/event` | Anonymized gameplay events (no PII) |
+| Worker        | Route / Trigger              | Purpose                                                                     |
+| ------------- | ---------------------------- | --------------------------------------------------------------------------- |
+| `signup`      | `POST /api/signup`           | Verify new wallet, trigger `signup_bonus` via OZ Channels relay, rate-limit |
+| `leaderboard` | `GET /api/leaderboard/:tier` | Cached leaderboard built from contract events                               |
+| `daily-seed`  | Cron: `0 0 * * *`            | (Future) Generate and commit daily challenge seed                           |
+| `analytics`   | `POST /api/event`            | Anonymized gameplay events (no PII)                                         |
 
 ### 12.2 Storage
 
@@ -588,6 +607,7 @@ The backend is convenience infrastructure (signup flow, leaderboard caching), no
 ### 13.1 What It Provides
 
 Smart Account Kit (passkey-kit) enables:
+
 - **Passkey-based wallet creation:** Player registers with Touch ID / Face ID / security key. No seed phrase, no browser extension.
 - **Contract accounts (C... addresses):** The wallet is a Soroban smart contract supporting custom auth.
 - **OZ Channels + Launchtube:** Gasless transaction relay — covers fees and sequence numbers. Player never needs XLM. OZ Channels is the primary relay; Launchtube serves as fallback.
@@ -608,18 +628,18 @@ Reference: [Smart Account Kit](https://github.com/kalepail/smart-account-kit), [
 
 ### 14.1 Threat Matrix
 
-| Threat | Mitigation |
-|---|---|
-| **Player pre-screens winnable games** | Entropy does not exist at guess commitment time — it is generated by `env.prng()` during the `submit_guess` transaction, after the guess hash is already recorded. The player cannot predict what code will emerge before committing. |
-| **Observer reads contract state to reconstruct games** | An observer can read `RoundData` (guess hashes + entropies) and reconstruct past rounds' codes and feedback. However, they cannot predict future rounds' entropy, so this provides no strategic advantage for ongoing games. |
-| **Player claims false feedback** | Noir circuit derives the code from on-chain entropy and computes feedback deterministically. Invalid feedback → invalid proof → UltraHonk verifier rejects on-chain. |
-| **Player changes guess after seeing entropy** | The guess hash is committed on-chain before entropy is generated. The ZK circuit verifies that actual guess digits hash to the committed `guess_hash`. Changing the guess would require a Poseidon2 preimage attack. |
-| **Player abandons unfavorable games (entropy shopping)** | Timeout mechanism: wager is locked for ~1 hour (`timeout_ledgers = 720`) before refund is available. This creates opportunity cost for serial abandonment. The wager is refunded (not forfeited) to prevent permanent fund locking. |
-| **Vault drainage via lucky streak** | `max_exposure_rate` caps single-game payout at 5% of vault. Active exposure tracking caps total outstanding risk. Tier disabling when vault is low. |
-| **Sybil attacks for signup bonus** | One bonus per contract address (hard on-chain limit). Rate limiting in signup Worker (soft limit). Smart wallet creation costs Launchtube credits. |
-| **Validator manipulates PRNG** | Economic argument: manipulating per-round entropy for a game worth at most 200 PHANTOM is not worth validator node costs. Each round uses independent `env.prng().gen()`. |
-| **Front-running settlement** | Settlement reads only the game's own stored `RoundData`. Proof is bound to specific on-chain guess hashes and entropies. No MEV opportunity. |
-| **Replay attacks** | Each proof is bound to a unique game's on-chain `RoundData` (guess hashes and entropies). The contract constructs public inputs from storage, so a proof from one game cannot verify against another game's data. |
+| Threat                                                   | Mitigation                                                                                                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Player pre-screens winnable games**                    | Entropy does not exist at guess commitment time — it is generated by `env.prng()` during the `submit_guess` transaction, after the guess hash is already recorded. The player cannot predict what code will emerge before committing. |
+| **Observer reads contract state to reconstruct games**   | An observer can read `RoundData` (guess hashes + entropies) and reconstruct past rounds' codes and feedback. However, they cannot predict future rounds' entropy, so this provides no strategic advantage for ongoing games.          |
+| **Player claims false feedback**                         | Noir circuit derives the code from on-chain entropy and computes feedback deterministically. Invalid feedback → invalid proof → UltraHonk verifier rejects on-chain.                                                                  |
+| **Player changes guess after seeing entropy**            | The guess hash is committed on-chain before entropy is generated. The ZK circuit verifies that actual guess digits hash to the committed `guess_hash`. Changing the guess would require a Poseidon2 preimage attack.                  |
+| **Player abandons unfavorable games (entropy shopping)** | Timeout mechanism: wager is locked for ~1 hour (`timeout_ledgers = 720`) before refund is available. This creates opportunity cost for serial abandonment. The wager is refunded (not forfeited) to prevent permanent fund locking.   |
+| **Vault drainage via lucky streak**                      | `max_exposure_rate` caps single-game payout at 5% of vault. Active exposure tracking caps total outstanding risk. Tier disabling when vault is low.                                                                                   |
+| **Sybil attacks for signup bonus**                       | One bonus per contract address (hard on-chain limit). Rate limiting in signup Worker (soft limit). Smart wallet creation costs Launchtube credits.                                                                                    |
+| **Validator manipulates PRNG**                           | Economic argument: manipulating per-round entropy for a game worth at most 200 PHANTOM is not worth validator node costs. Each round uses independent `env.prng().gen()`.                                                             |
+| **Front-running settlement**                             | Settlement reads only the game's own stored `RoundData`. Proof is bound to specific on-chain guess hashes and entropies. No MEV opportunity.                                                                                          |
+| **Replay attacks**                                       | Each proof is bound to a unique game's on-chain `RoundData` (guess hashes and entropies). The contract constructs public inputs from storage, so a proof from one game cannot verify against another game's data.                     |
 
 ### 14.2 Trust Assumptions (Explicit)
 

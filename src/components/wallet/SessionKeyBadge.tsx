@@ -62,10 +62,7 @@ export default function SessionKeyBadge({
               showToast("Session key expired — enable a new one", {
                 variant: "error",
               });
-            } else if (
-              !msg.includes("cancelled") &&
-              !msg.includes("NotAllowedError")
-            ) {
+            } else if (!msg.includes("cancelled") && !msg.includes("NotAllowedError")) {
               showToast("Failed to refresh session key", { variant: "error" });
             }
           }
@@ -93,9 +90,7 @@ export default function SessionKeyBadge({
         <span className="relative inline-flex h-2 w-2 rounded-full bg-green-400" />
       </span>
       <span>Session</span>
-      {remainingDays != null && (
-        <span className="text-green-400/70">{remainingDays}d</span>
-      )}
+      {remainingDays != null && <span className="text-green-400/70">{remainingDays}d</span>}
     </div>
   );
 }

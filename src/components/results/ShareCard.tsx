@@ -49,9 +49,7 @@ export default function ShareCard({
     <div className="w-full flex flex-col gap-3">
       {/* Share grid */}
       <div className="p-3 bg-surface border border-border rounded-[10px]">
-        <div className="font-mono text-xs text-muted text-center mb-2">
-          PhantomCode #{gameId}
-        </div>
+        <div className="font-mono text-xs text-muted text-center mb-2">PhantomCode #{gameId}</div>
         <div className="flex flex-col gap-1 items-center">
           {feedbackHistory.map((fb, r) => (
             <div key={r} className="flex gap-1">
@@ -60,11 +58,7 @@ export default function ShareCard({
                   key={i}
                   className={cn(
                     "w-[18px] h-[18px] rounded-[3px]",
-                    fb.seals[i]
-                      ? "bg-seal"
-                      : fb.echoes[i]
-                        ? "bg-echo"
-                        : "bg-miss",
+                    fb.seals[i] ? "bg-seal" : fb.echoes[i] ? "bg-echo" : "bg-miss",
                   )}
                 />
               ))}

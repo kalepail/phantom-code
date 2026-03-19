@@ -10,7 +10,10 @@ let audioCtx: AudioContext | null = null;
 export function initAudio(): void {
   if (audioCtx) return;
   try {
-    audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    audioCtx = new (
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    )();
   } catch {
     // AudioContext may not be available
   }

@@ -8,11 +8,7 @@ interface TierSelectorProps {
   balance: number;
 }
 
-export default function TierSelector({
-  selected,
-  onSelect,
-  balance,
-}: TierSelectorProps) {
+export default function TierSelector({ selected, onSelect, balance }: TierSelectorProps) {
   return (
     <div className="w-full flex flex-col gap-2">
       <span className="font-mono text-xs text-muted uppercase tracking-[0.08em] text-center">
@@ -56,9 +52,7 @@ export default function TierSelector({
               >
                 {config.maxRounds} guesses
               </span>
-              <span className="font-mono text-xs text-muted">
-                {config.wager} PHANTOM
-              </span>
+              <span className="font-mono text-xs text-muted">{config.wager} PHANTOM</span>
               <span
                 className={cn(
                   "font-mono text-xs font-semibold",

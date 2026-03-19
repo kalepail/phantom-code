@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useCallback,
-  useEffect,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
 import {
   initWalletKit,
   tryRestore,
@@ -17,10 +10,7 @@ import {
   type SignedWalletTx,
 } from "./smart-account";
 import { useConfig } from "@/hooks/useConfig";
-import {
-  useSessionKey,
-  type SessionKeyStatus,
-} from "@/hooks/useSessionKey";
+import { useSessionKey, type SessionKeyStatus } from "@/hooks/useSessionKey";
 import { clearSessionKey } from "./session-key";
 
 interface WalletContextType {
@@ -124,39 +114,42 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const signTx = useCallback(async (txXdr: string): Promise<SignedWalletTx> => {
-    // Try session key first (no popup)
-    if (sessionKey.status === "active") {
-      try {
-        return await sessionKey.signTx(txXdr);
-      } catch (e) {
-        console.warn("Session key signing failed, falling back to passkey:", e);
-        // Clear stale session key on auth-related failure
-        const msg = e instanceof Error ? e.message : String(e);
-        if (
-          msg.includes("auth") ||
-          msg.includes("invalid") ||
-          msg.includes("expired") ||
-          msg.includes("not found")
-        ) {
-          sessionKey.clear();
+  const signTx = useCallback(
+    async (txXdr: string): Promise<SignedWalletTx> => {
+      // Try session key first (no popup)
+      if (sessionKey.status === "active") {
+        try {
+          return await sessionKey.signTx(txXdr);
+        } catch (e) {
+          console.warn("Session key signing failed, falling back to passkey:", e);
+          // Clear stale session key on auth-related failure
+          const msg = e instanceof Error ? e.message : String(e);
+          if (
+            msg.includes("auth") ||
+            msg.includes("invalid") ||
+            msg.includes("expired") ||
+            msg.includes("not found")
+          ) {
+            sessionKey.clear();
+          }
         }
       }
-    }
 
-    // Fallback to passkey signing
-    setLoading(true);
-    setError(null);
-    try {
-      return await signTxSdk(txXdr);
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(msg);
-      throw e;
-    } finally {
-      setLoading(false);
-    }
-  }, [sessionKey]);
+      // Fallback to passkey signing
+      setLoading(true);
+      setError(null);
+      try {
+        return await signTxSdk(txXdr);
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(msg);
+        throw e;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [sessionKey],
+  );
 
   return (
     <WalletContext.Provider
