@@ -29,23 +29,61 @@ export function extractTxHash(response: RelayResponse): string {
   return hash;
 }
 
-export async function submitRelay(signedTx: SignedWalletTx): Promise<RelayResponse> {
-  const res = await fetch("/api/relay", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      func: signedTx.func,
-      auth: signedTx.auth,
-    }),
-  });
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    throw new Error(data.error || data.message || `Relay failed: ${res.status}`);
+/** Error subclass for transient failures that should be retried */
+class RetryableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RetryableError";
   }
+}
 
-  return data as RelayResponse;
+/**
+ * Retry a function with exponential backoff.
+ * Retries on RetryableError and network failures (TypeError from fetch).
+ * All other errors propagate immediately.
+ */
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  maxAttempts = 3,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const retryable =
+        err instanceof RetryableError || err instanceof TypeError;
+      if (!retryable || attempt === maxAttempts) throw err;
+      // Exponential backoff: 1s, 2s, 4s …
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+    }
+  }
+  throw lastError;
+}
+
+export async function submitRelay(signedTx: SignedWalletTx): Promise<RelayResponse> {
+  return withRetry(async () => {
+    const res = await fetch("/api/relay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        func: signedTx.func,
+        auth: signedTx.auth,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      const msg = data.error || data.message || `Relay failed: ${res.status}`;
+      // 5xx = relayer hiccup, worth retrying; 4xx = client error, don't retry
+      if (res.status >= 500) throw new RetryableError(msg);
+      throw new Error(msg);
+    }
+
+    return data as RelayResponse;
+  });
 }
 
 /** Parse the return value from a confirmed Soroban transaction */
@@ -92,17 +130,21 @@ export function parseSubmitGuessResult(
 }
 
 export async function requestSignup(address: string): Promise<RelayResponse> {
-  const res = await fetch("/api/signup", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address }),
+  return withRetry(async () => {
+    const res = await fetch("/api/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      const msg = data.error || data.message || `Signup failed: ${res.status}`;
+      if (res.status >= 500) throw new RetryableError(msg);
+      throw new Error(msg);
+    }
+
+    return data as RelayResponse;
   });
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    throw new Error(data.error || data.message || `Signup failed: ${res.status}`);
-  }
-
-  return data as RelayResponse;
 }

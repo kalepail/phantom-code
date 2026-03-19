@@ -174,9 +174,6 @@ export default function GameBoard({
         setRevealingIndex(null);
         setTxConfirmed(false);
 
-        // Flash proof indicator after guess commit (real proof runs at settlement)
-        setProofStatus("proving");
-        setTimeout(() => setProofStatus("idle"), 1500);
       }, 800);
 
       if (result.gameOver) {
