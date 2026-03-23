@@ -14,7 +14,7 @@ export default function BottomNav() {
   const currentPath = routerState.location.pathname;
 
   return (
-    <nav className="shrink-0 border-t border-border bg-background safe-bottom">
+    <nav className="shrink-0 border-t border-border bg-background/90 backdrop-blur-sm safe-bottom">
       <div className="flex items-center justify-around max-w-md mx-auto px-2 py-1">
         {navItems.map(({ to, label, icon: Icon }) => {
           const isActive = currentPath === to;
