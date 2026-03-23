@@ -71,7 +71,7 @@ export default function LobbyPage() {
   const canStart = walletState.connected && bal >= config.wager && !starting;
 
   return (
-    <div className="flex items-center justify-center min-h-[calc(100dvh-52px-56px)] px-6 py-8">
+    <div className="flex items-center justify-center min-h-full px-6 py-8">
       <div className="flex flex-col items-center gap-5 max-w-[400px] w-full">
         {/* Logo */}
         <div className="text-center flex flex-col items-center gap-2">

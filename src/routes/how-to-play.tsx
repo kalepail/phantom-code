@@ -8,7 +8,7 @@ export default function HowToPlayPage() {
   const { playSFX } = useAudio();
 
   return (
-    <div className="max-w-[480px] mx-auto px-6 py-6 pb-24 flex flex-col gap-5">
+    <div className="max-w-[480px] mx-auto px-6 py-6 flex flex-col gap-5">
       <Button
         variant="ghost"
         size="sm"

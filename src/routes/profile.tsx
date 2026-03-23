@@ -19,7 +19,7 @@ export default function ProfilePage() {
   const netProfit = totalEarned - totalWagered;
 
   return (
-    <div className="flex flex-col min-h-[calc(100dvh-52px-56px)] px-4 py-6 max-w-[480px] mx-auto w-full">
+    <div className="flex flex-col min-h-full px-4 py-6 max-w-[480px] mx-auto w-full">
       {/* Header */}
       <div className="flex items-center gap-3 mb-5">
         <div className="w-10 h-10 rounded-full bg-primary-dim border border-primary/25 flex items-center justify-center">

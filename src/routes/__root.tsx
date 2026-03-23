@@ -9,9 +9,9 @@ export default function RootLayout() {
   const isGameScreen = routerState.location.pathname.startsWith("/play/");
 
   return (
-    <div className="min-h-[100dvh] flex flex-col">
+    <div className="h-[100dvh] flex flex-col">
       {!isGameScreen && <Header balance={displayBalance} airdropping={airdropping} />}
-      <main className="flex-1">
+      <main className="flex-1 overflow-y-auto">
         <Outlet />
       </main>
       {!isGameScreen && <BottomNav />}

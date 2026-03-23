@@ -102,7 +102,7 @@ export default function ResultsPage() {
   const tierConfig = TIERS[gameState.tier];
 
   return (
-    <div className="flex items-center justify-center min-h-[calc(100dvh-52px-56px)] px-6 py-8">
+    <div className="flex items-center justify-center min-h-full px-6 py-8">
       <div className="flex flex-col items-center gap-4 max-w-[400px] w-full animate-fade-in">
         {/* Splash */}
         <ResultSplash
