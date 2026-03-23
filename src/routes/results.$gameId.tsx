@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useGameContext } from "@/lib/game-context";
 import { useWallet } from "@/hooks/useWallet";
@@ -27,23 +27,18 @@ export default function ResultsPage() {
   const [settlement, setSettlement] = useState<SettlementState>({ status: "idle" });
   const settlementStarted = useRef(false);
 
-  // Auto-trigger settlement when wallet is connected and game is over
-  useEffect(() => {
+  // Build proof inputs once when game is over (stable reference for effect)
+  const proofInputs = useMemo((): ProofInputs | null => {
     if (
-      !walletState.connected ||
       !gameState?.gameOver ||
       gameState.onChainGameId == null ||
       !gameState.guessHashes?.length ||
-      !gameState.roundEntropies?.length ||
-      settlementStarted.current
+      !gameState.roundEntropies?.length
     ) {
-      return;
+      return null;
     }
-
-    settlementStarted.current = true;
-
     const tierConfig = TIERS[gameState.tier];
-    const proofInputs: ProofInputs = {
+    return {
       guessHashes: gameState.guessHashes,
       roundEntropies: gameState.roundEntropies,
       guesses: gameState.guesses,
@@ -52,6 +47,15 @@ export default function ResultsPage() {
       won: gameState.won,
       tierMaxGuesses: tierConfig.maxRounds,
     };
+  }, [gameState?.gameOver, gameState?.onChainGameId, gameState?.guessHashes, gameState?.roundEntropies, gameState?.guesses, gameState?.feedbackHistory, gameState?.currentRound, gameState?.won, gameState?.tier]);
+
+  // Auto-trigger settlement when wallet is connected and proof inputs are ready
+  useEffect(() => {
+    if (!walletState.connected || !proofInputs || settlementStarted.current) {
+      return;
+    }
+
+    settlementStarted.current = true;
 
     (async () => {
       try {
@@ -70,7 +74,7 @@ export default function ResultsPage() {
         setSettlement({ status: "error", message });
       }
     })();
-  }, [walletState.connected, gameState, generateProof, settleGame]);
+  }, [walletState.connected, proofInputs, generateProof, settleGame]);
 
   const handlePlayAgain = useCallback(() => {
     playSFX("submit");
@@ -78,9 +82,14 @@ export default function ResultsPage() {
     navigate({ to: "/" });
   }, [playSFX, resetGame, navigate]);
 
-  // If no game state, redirect to lobby
+  // Redirect to lobby if no game state
+  useEffect(() => {
+    if (!gameState) {
+      navigate({ to: "/" });
+    }
+  }, [gameState, navigate]);
+
   if (!gameState) {
-    setTimeout(() => navigate({ to: "/" }), 0);
     return (
       <div className="flex items-center justify-center h-[100dvh]">
         <p className="font-mono text-sm text-muted">Redirecting...</p>

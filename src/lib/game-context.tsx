@@ -3,6 +3,7 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -39,8 +40,10 @@ interface GameContextValue {
   gameState: GameState | null;
   /** Start a game on-chain: builds tx, signs, submits, initializes engine. Returns gameId string. */
   startGame: (tier: TierKey) => Promise<string>;
-  /** Submit a guess on-chain: hash → sign → relay → extract entropy → process round */
-  submitGuessOnChain: (guess: number[]) => Promise<GuessResult | null>;
+  /** Submit a guess on-chain: hash → sign → relay → returns entropy (does NOT process round) */
+  submitGuessOnChain: (guess: number[]) => Promise<bigint>;
+  /** Process a round locally after receiving on-chain entropy */
+  processRound: (guess: number[], entropy: bigint) => GuessResult | null;
   /** Settle game on-chain with ZK proof */
   settleGame: (proofResult: ProofResult) => Promise<SettlementResult>;
   getPayoutInfo: () => PayoutInfo | null;
@@ -132,10 +135,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [config, walletState, signTx, queryClient, initEngine],
   );
 
-  /** Submit a guess on-chain. Per-round: hash → sign → relay → entropy → feedback.
-   *  Phase management (committing/revealing animations) is handled by GameBoard. */
+  /** Submit a guess on-chain: hash → sign → relay → returns entropy.
+   *  Does NOT process the round — caller must call processRound at the right time
+   *  to coordinate with animations. */
   const submitGuessOnChain = useCallback(
-    async (guess: number[]): Promise<GuessResult | null> => {
+    async (guess: number[]): Promise<bigint> => {
       if (!config) throw new Error("Config not loaded");
       if (!walletState.connected || !walletState.address) {
         throw new Error("Wallet not connected");
@@ -165,10 +169,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const returnValue = await getTxReturnValue(config, txHash);
       const { entropy } = parseSubmitGuessResult(returnValue);
 
-      // Process the round locally with the on-chain entropy
-      return processRound(guess, entropy);
+      return entropy;
     },
-    [config, walletState, gameState, signTx, computeGuessHash, processRound],
+    [config, walletState, gameState, signTx, computeGuessHash],
   );
 
   const settleGame = useCallback(
@@ -216,18 +219,34 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [config, walletState, gameState, signTx, queryClient],
   );
 
-  const value: GameContextValue = {
-    displayBalance,
-    airdropping,
-    gameState,
-    startGame,
-    submitGuessOnChain,
-    settleGame,
-    getPayoutInfo,
-    getShareCard,
-    giveUp,
-    resetGame,
-  };
+  const value = useMemo<GameContextValue>(
+    () => ({
+      displayBalance,
+      airdropping,
+      gameState,
+      startGame,
+      submitGuessOnChain,
+      processRound,
+      settleGame,
+      getPayoutInfo,
+      getShareCard,
+      giveUp,
+      resetGame,
+    }),
+    [
+      displayBalance,
+      airdropping,
+      gameState,
+      startGame,
+      submitGuessOnChain,
+      processRound,
+      settleGame,
+      getPayoutInfo,
+      getShareCard,
+      giveUp,
+      resetGame,
+    ],
+  );
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 }

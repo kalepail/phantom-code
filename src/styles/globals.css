@@ -134,16 +134,6 @@ body::after {
   animation: fade-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Commit animation phases */
-@keyframes commit-progress {
-  from {
-    width: 0%;
-  }
-  to {
-    width: 100%;
-  }
-}
-
 @keyframes commit-pulse {
   0%,
   100% {

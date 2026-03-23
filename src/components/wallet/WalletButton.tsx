@@ -41,7 +41,6 @@ export default function WalletButton({ balance, airdropping }: WalletButtonProps
   const {
     state,
     loading,
-    error,
     create,
     connect,
     disconnect,
@@ -74,13 +73,6 @@ export default function WalletButton({ balance, airdropping }: WalletButtonProps
       setTimeout(() => setCopied(false), 2000);
     }
   };
-
-  // Show errors via toast
-  useEffect(() => {
-    if (error) {
-      showToast(friendlyError(error), { variant: "error" });
-    }
-  }, [error, showToast]);
 
   const handleCreate = useCallback(async () => {
     try {

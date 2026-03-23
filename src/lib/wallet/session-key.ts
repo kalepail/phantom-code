@@ -95,7 +95,6 @@ function buildSigner(ed25519VerifierAddress: string, rawPubKeyHex: string) {
 
 export async function createSessionKeyRule(
   ed25519VerifierAddress: string,
-  phantomContractId: string,
   rawPublicKey: Uint8Array,
   currentLedger: number,
 ): Promise<{ contextRuleId: number; expiryLedger: number }> {

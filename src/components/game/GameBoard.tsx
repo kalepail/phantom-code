@@ -10,7 +10,6 @@ import GuessRow from "./GuessRow";
 import DigitSlot from "./DigitSlot";
 import NumberPad from "./NumberPad";
 import LockStrip from "./LockStrip";
-import ProofStatus from "./ProofStatus";
 import CommitAnimation from "./CommitAnimation";
 import type { GameState } from "@/hooks/useGame";
 
@@ -18,11 +17,17 @@ type CommitPhase = "idle" | "committing" | "revealing";
 
 interface GameBoardProps {
   gameState: GameState;
-  onSubmitGuessOnChain: (guess: number[]) => Promise<GuessResult | null>;
+  onSubmitGuessOnChain: (guess: number[]) => Promise<bigint>;
+  onProcessRound: (guess: number[], entropy: bigint) => GuessResult | null;
   onGiveUp: () => void;
 }
 
-export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }: GameBoardProps) {
+export default function GameBoard({
+  gameState,
+  onSubmitGuessOnChain,
+  onProcessRound,
+  onGiveUp,
+}: GameBoardProps) {
   const navigate = useNavigate();
   const { playSFX } = useAudio();
   const { showToast } = useToast();
@@ -34,10 +39,8 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
   const [commitPhase, setCommitPhase] = useState<CommitPhase>("idle");
   const [txConfirmed, setTxConfirmed] = useState(false);
   const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
-  const [proofStatus] = useState<"idle" | "proving" | "settling" | "done">("idle");
 
-  const isCommitting = commitPhase === "committing";
-  const isRevealing = commitPhase === "revealing";
+  const isBusy = commitPhase !== "idle";
 
   // Reset input when round changes, preserving locked positions
   useEffect(() => {
@@ -64,14 +67,15 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
   useEffect(() => {
     if (boardRef.current) {
       requestAnimationFrame(() => {
-        boardRef.current!.scrollTop = boardRef.current!.scrollHeight;
+        const el = boardRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
       });
     }
   }, [gameState.guesses.length]);
 
   const handleDigitInput = useCallback(
     (digit: number) => {
-      if (gameState.gameOver || isRevealing) return;
+      if (gameState.gameOver || isBusy) return;
       if (activeSlot < 0 || activeSlot >= 4) return;
       if (gameState.lockedPositions[activeSlot]) return;
 
@@ -109,11 +113,11 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
       }
       if (next !== -1) setActiveSlot(next);
     },
-    [activeSlot, currentInput, gameState.gameOver, gameState.lockedPositions, isRevealing, playSFX],
+    [activeSlot, currentInput, gameState.gameOver, gameState.lockedPositions, isBusy, playSFX],
   );
 
   const handleDelete = useCallback(() => {
-    if (gameState.gameOver || isRevealing) return;
+    if (gameState.gameOver || isBusy) return;
 
     if (currentInput[activeSlot] !== null && !gameState.lockedPositions[activeSlot]) {
       playSFX("delete");
@@ -141,7 +145,7 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
     currentInput,
     gameState.gameOver,
     gameState.lockedPositions,
-    isRevealing,
+    isBusy,
     playSFX,
   ]);
 
@@ -151,30 +155,29 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
       setCommitPhase("revealing");
       setRevealingIndex(gameState.guesses.length); // the newly added row index
 
-      // Play seal sound after stagger delay if any seals
+      // Play seal sound mid-stagger while pegs are revealing
       if (result.feedback.sealCount > 0) {
         setTimeout(() => playSFX("seal"), 600);
       }
 
-      // After reveal animation completes (~800ms), return to idle
+      // Wait for all peg-reveal animations to finish:
+      // last peg at 450ms delay + 400ms = 850ms,
+      // summary at 600ms delay + 400ms = 1000ms, + 50ms buffer
       setTimeout(() => {
         setCommitPhase("idle");
         setRevealingIndex(null);
         setTxConfirmed(false);
-      }, 800);
+      }, 1050);
 
       if (result.gameOver) {
+        // Pause after reveal completes before navigating (1050 + 600 = 1650)
         setTimeout(() => {
-          if (result.won) {
-            playSFX("win");
-          } else {
-            playSFX("lose");
-          }
+          playSFX(result.won ? "win" : "lose");
           navigate({
             to: "/results/$gameId",
             params: { gameId: gameState.gameId },
           });
-        }, 1400);
+        }, 1650);
       }
     },
     [gameState.gameId, gameState.guesses.length, navigate, playSFX],
@@ -199,20 +202,22 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
     setCommitPhase("committing");
     setTxConfirmed(false);
     try {
-      const result = await onSubmitGuessOnChain(guess);
+      const entropy = await onSubmitGuessOnChain(guess);
       setTxConfirmed(true);
 
-      // Ensure minimum animation time (1.5s) before revealing
-      // This makes even fast TXs feel intentional
-      const minDelay = 300;
+      // Brief pause after TX confirms so the animation feels intentional
       setTimeout(() => {
+        // Process round and start reveal in the same synchronous block
+        // so React batches both updates into a single render —
+        // the new row appears already in its reveal animation state.
+        const result = onProcessRound(guess, entropy);
         if (result) {
           handleSubmitResult(result);
         } else {
           setCommitPhase("idle");
           setTxConfirmed(false);
         }
-      }, minDelay);
+      }, 300);
     } catch (err) {
       setCommitPhase("idle");
       setTxConfirmed(false);
@@ -224,6 +229,7 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
     gameState.gameOver,
     commitPhase,
     onSubmitGuessOnChain,
+    onProcessRound,
     handleSubmitResult,
     playSFX,
     showToast,
@@ -239,10 +245,10 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
     });
   }, [gameState.gameId, commitPhase, onGiveUp, navigate, playSFX]);
 
-  // Keyboard input — allowed during committing (for typing next guess), blocked during revealing
+  // Keyboard input — blocked during commit and reveal phases
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (gameState.gameOver || isRevealing) return;
+      if (gameState.gameOver || isBusy) return;
 
       if (e.key >= "0" && e.key <= "9") {
         handleDigitInput(parseInt(e.key, 10));
@@ -280,8 +286,7 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
     activeSlot,
     gameState.gameOver,
     gameState.lockedPositions,
-    isRevealing,
-    isCommitting,
+    isBusy,
     handleDigitInput,
     handleDelete,
     handleSubmit,
@@ -340,12 +345,9 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
       </div>
 
       {/* Commit animation — phased dramatic wait */}
-      {isCommitting && <CommitAnimation confirmed={txConfirmed} />}
+      {commitPhase === "committing" && <CommitAnimation confirmed={txConfirmed} />}
 
-      {/* Proof status */}
-      {commitPhase === "idle" && <ProofStatus status={proofStatus} />}
-
-      {/* Input area — digit entry allowed during committing, submit blocked */}
+      {/* Input area */}
       {!gameState.gameOver && (
         <>
           <div
@@ -356,10 +358,10 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
                 <DigitSlot
                   key={i}
                   value={val}
-                  isActive={i === activeSlot && !gameState.lockedPositions[i] && !isRevealing}
+                  isActive={i === activeSlot && !gameState.lockedPositions[i] && !isBusy}
                   isLocked={gameState.lockedPositions[i]}
                   onClick={() => {
-                    if (!gameState.lockedPositions[i] && !isRevealing) {
+                    if (!gameState.lockedPositions[i] && !isBusy) {
                       playSFX("tap");
                       setActiveSlot(i);
                     }
@@ -369,7 +371,6 @@ export default function GameBoard({ gameState, onSubmitGuessOnChain, onGiveUp }:
             </div>
           </div>
 
-          {/* Numpad — digits always available, submit blocked during commit/reveal */}
           <NumberPad
             onDigit={handleDigitInput}
             onDelete={handleDelete}

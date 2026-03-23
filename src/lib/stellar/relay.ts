@@ -5,19 +5,11 @@ import { getRpc } from "./rpc";
 
 export interface RelayResponse {
   // OZ Channels format
-  success?: boolean;
-  data?: {
-    transactionId?: string;
-    status?: string;
-    hash?: string;
-  };
-  // Flat format (some responses)
+  data?: { hash?: string };
+  // Flat format
   hash?: string;
-  transactionId?: string;
-  // Legacy fields
-  jobId?: string;
-  status?: string;
   txHash?: string;
+  // Error detail (present on non-ok responses)
   error?: string;
   message?: string;
 }
@@ -51,8 +43,10 @@ async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
       lastError = err;
       const retryable = err instanceof RetryableError || err instanceof TypeError;
       if (!retryable || attempt === maxAttempts) throw err;
-      // Exponential backoff: 1s, 2s, 4s …
-      await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+      // Exponential backoff with jitter: ~1s, ~2s, ~4s
+      const base = 1000 * 2 ** (attempt - 1);
+      const jitter = Math.random() * base * 0.5;
+      await new Promise((r) => setTimeout(r, base + jitter));
     }
   }
   throw lastError;

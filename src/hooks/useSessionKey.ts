@@ -144,7 +144,6 @@ export function useSessionKey(): UseSessionKeyReturn {
         // No usable rule — create fresh (one passkey popup)
         const created = await createSessionKeyRule(
           config.ed25519VerifierAddress,
-          config.phantomContractId,
           keypair.rawPublicKey(),
           currentLedger,
         );

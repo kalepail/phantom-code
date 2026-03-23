@@ -23,6 +23,26 @@ export function playSFX(type: SFXType): void {
   if (!audioCtx) return;
   try {
     const ctx = audioCtx;
+
+    // Win uses multiple oscillators — handle separately to avoid orphan nodes
+    if (type === "win") {
+      const notes = [523, 659, 784, 1047]; // C5, E5, G5, C6
+      const offsets = [0, 0.12, 0.24, 0.36];
+      for (let i = 0; i < notes.length; i++) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = notes[i];
+        g.gain.setValueAtTime(0.12, ctx.currentTime + offsets[i]);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offsets[i] + 0.3);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(ctx.currentTime + offsets[i]);
+        o.stop(ctx.currentTime + offsets[i] + 0.3);
+      }
+      return;
+    }
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -66,22 +86,6 @@ export function playSFX(type: SFXType): void {
         osc.start();
         osc.stop(ctx.currentTime + 0.3);
         break;
-
-      case "win":
-        // Arpeggio: C5, E5, G5, C6
-        [0, 0.12, 0.24, 0.36].forEach((t, i) => {
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.type = "sine";
-          o.frequency.value = [523, 659, 784, 1047][i];
-          g.gain.setValueAtTime(0.12, ctx.currentTime + t);
-          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3);
-          o.connect(g);
-          g.connect(ctx.destination);
-          o.start(ctx.currentTime + t);
-          o.stop(ctx.currentTime + t + 0.3);
-        });
-        return; // Don't stop the initial osc
 
       case "lose":
         osc.type = "sawtooth";
