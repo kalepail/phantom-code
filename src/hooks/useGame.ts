@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { PhantomCodeEngine } from "@/lib/game";
 import type { TierKey, FeedbackResult, GuessResult, PayoutInfo } from "@/lib/game";
+import type { PersistedGameState } from "@/lib/game/persistence";
 
 export interface GameState {
   gameId: string;
@@ -104,6 +105,35 @@ export function useGame() {
     });
   }, []);
 
+  const restoreGame = useCallback(async (snapshot: PersistedGameState): Promise<GameState> => {
+    const engine = await PhantomCodeEngine.create(snapshot.tier, BigInt(snapshot.onChainGameId));
+
+    const roundsToReplay = Math.min(snapshot.guesses.length, snapshot.roundEntropies.length);
+    for (let index = 0; index < roundsToReplay; index++) {
+      const result = engine.processRound(
+        snapshot.guesses[index],
+        BigInt(snapshot.roundEntropies[index]),
+      );
+      if (!result) {
+        throw new Error(`Failed to restore round ${index + 1}`);
+      }
+    }
+
+    if (snapshot.gameOver && !engine.gameOver) {
+      engine.forceGameOver();
+    }
+
+    engineRef.current = engine;
+
+    const restored = engineToState(engine, {
+      onChainGameId: BigInt(snapshot.onChainGameId),
+      pendingGuess: snapshot.pendingGuess ? [...snapshot.pendingGuess] : null,
+      pendingRoundIndex: snapshot.pendingRoundIndex,
+    });
+    setGameState(restored);
+    return restored;
+  }, []);
+
   const getPayoutInfo = useCallback((): PayoutInfo | null => {
     const engine = engineRef.current;
     if (!engine) return null;
@@ -132,6 +162,7 @@ export function useGame() {
   return {
     gameState,
     initEngine,
+    restoreGame,
     computeGuessHash,
     processRound,
     setPendingRound,

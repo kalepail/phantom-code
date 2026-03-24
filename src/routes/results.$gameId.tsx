@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGameContext } from "@/lib/game-context";
 import { useWallet } from "@/hooks/useWallet";
 import { useAudio } from "@/hooks/useAudio";
@@ -19,12 +19,16 @@ type SettlementState =
   | { status: "error"; message: string };
 
 export default function ResultsPage() {
+  const { gameId } = useParams({ from: "/results/$gameId" });
   const navigate = useNavigate();
   const { playSFX } = useAudio();
-  const { gameState, getPayoutInfo, getShareCard, resetGame, settleGame } = useGameContext();
+  const { gameState, getPayoutInfo, getShareCard, resetGame, settleGame, restoreGameById } =
+    useGameContext();
   const { state: walletState } = useWallet();
   const { generateProof, stage: proofStage, stageMessage: proofMessage } = useProver();
   const [settlement, setSettlement] = useState<SettlementState>({ status: "idle" });
+  const [restoreState, setRestoreState] = useState<"loading" | "ready" | "error">("loading");
+  const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
   const settlementStarted = useRef(false);
 
   // Build proof inputs once when game is over (stable reference for effect)
@@ -59,32 +63,41 @@ export default function ResultsPage() {
     gameState?.tier,
   ]);
 
-  // Auto-trigger settlement when wallet is connected and proof inputs are ready
-  useEffect(() => {
+  const startSettlement = useCallback(async () => {
     if (!walletState.connected || !proofInputs || settlementStarted.current) {
       return;
     }
 
     settlementStarted.current = true;
 
-    (async () => {
-      try {
-        setSettlement({ status: "proving", stage: "loading", message: "Initializing..." });
+    try {
+      setSettlement({ status: "proving", stage: "loading", message: "Initializing..." });
 
-        const proofResult = await generateProof(proofInputs);
+      const proofResult = await generateProof(proofInputs);
 
-        setSettlement({ status: "settling" });
+      setSettlement({ status: "settling" });
 
-        const result = await settleGame(proofResult);
+      const result = await settleGame(proofResult);
 
-        setSettlement({ status: "settled", txHash: result.txHash });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Settlement failed";
-        console.error("[settlement]", message);
-        setSettlement({ status: "error", message });
-      }
-    })();
+      setSettlement({ status: "settled", txHash: result.txHash });
+    } catch (err) {
+      settlementStarted.current = false;
+      const message = err instanceof Error ? err.message : "Settlement failed";
+      console.error("[settlement]", message);
+      setSettlement({ status: "error", message });
+    }
   }, [walletState.connected, proofInputs, generateProof, settleGame]);
+
+  // Auto-trigger settlement when wallet is connected and proof inputs are ready
+  useEffect(() => {
+    if (!walletState.connected || !proofInputs) {
+      return;
+    }
+
+    (async () => {
+      await startSettlement();
+    })();
+  }, [walletState.connected, proofInputs, startSettlement]);
 
   const handlePlayAgain = useCallback(() => {
     playSFX("submit");
@@ -92,17 +105,69 @@ export default function ResultsPage() {
     navigate({ to: "/" });
   }, [playSFX, resetGame, navigate]);
 
-  // Redirect to lobby if no game state
-  useEffect(() => {
-    if (!gameState) {
-      navigate({ to: "/" });
-    }
-  }, [gameState, navigate]);
+  const handleRetryClaim = useCallback(() => {
+    playSFX("submit");
+    setSettlement({ status: "idle" });
+    settlementStarted.current = false;
+    void startSettlement();
+  }, [playSFX, startSettlement]);
 
-  if (!gameState) {
+  useEffect(() => {
+    if (gameState?.gameId === gameId) {
+      setRestoreState("ready");
+      setRestoreMessage(null);
+      if (!gameState.gameOver) {
+        navigate({ to: "/play/$gameId", params: { gameId } });
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setRestoreState("loading");
+    setRestoreMessage(null);
+
+    void restoreGameById(gameId)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.status === "restored") {
+          setRestoreState("ready");
+          if (!result.gameState?.gameOver && !result.completed) {
+            navigate({ to: "/play/$gameId", params: { gameId } });
+          }
+          return;
+        }
+        setRestoreState("error");
+        setRestoreMessage(result.message ?? "Unable to load this game");
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setRestoreState("error");
+        setRestoreMessage(error instanceof Error ? error.message : "Unable to load this game");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gameId, gameState?.gameId, gameState?.gameOver, navigate, restoreGameById]);
+
+  if (restoreState === "error") {
+    return (
+      <div className="flex min-h-full items-center justify-center px-6 py-8">
+        <div className="flex w-full max-w-[400px] flex-col gap-4 rounded-[12px] border border-border bg-surface p-5">
+          <h2 className="font-mono text-lg font-bold text-foreground">Results Unavailable</h2>
+          <p className="text-sm text-muted">{restoreMessage}</p>
+          <Button onClick={() => navigate({ to: "/" })} className="w-full">
+            Back to Lobby
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (restoreState === "loading" || !gameState || gameState.gameId !== gameId) {
     return (
       <div className="flex items-center justify-center h-[100dvh]">
-        <p className="font-mono text-sm text-muted">Redirecting...</p>
+        <p className="font-mono text-sm text-muted">Loading results...</p>
       </div>
     );
   }
@@ -110,6 +175,10 @@ export default function ResultsPage() {
   const info = getPayoutInfo();
   const shareText = getShareCard();
   const tierConfig = TIERS[gameState.tier];
+  const claimStillRunning =
+    walletState.connected && settlement.status !== "settled" && settlement.status !== "error";
+  const showRetryClaim = walletState.connected && settlement.status === "error";
+  const canPlayAgain = !walletState.connected || settlement.status === "settled";
 
   return (
     <div className="flex items-center justify-center min-h-full px-6 py-8">
@@ -163,6 +232,33 @@ export default function ResultsPage() {
           phantomCode={gameState.phantomCode}
         />
 
+        {walletState.connected && (
+          <div
+            className={`w-full rounded-[12px] border px-4 py-3 ${
+              claimStillRunning
+                ? "border-[rgba(74,180,240,0.25)] bg-[rgba(74,180,240,0.06)]"
+                : settlement.status === "error"
+                  ? "border-[rgba(240,74,74,0.25)] bg-[rgba(240,74,74,0.06)]"
+                  : "border-[rgba(74,240,120,0.25)] bg-[rgba(74,240,120,0.06)]"
+            }`}
+          >
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground">
+              {claimStillRunning
+                ? "Reward Claim In Progress"
+                : settlement.status === "error"
+                  ? "Reward Claim Needs Attention"
+                  : "Reward Claimed"}
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              {claimStillRunning
+                ? "Wait here until the proof is generated and the settlement transaction lands on-chain. Do not start another game yet."
+                : settlement.status === "error"
+                  ? "The game is still here, but the reward was not claimed. Retry the claim before starting a new run."
+                  : "This run is fully settled on-chain. You can safely start another game."}
+            </p>
+          </div>
+        )}
+
         {/* Settlement status */}
         {walletState.connected ? (
           <SettlementStatus
@@ -179,10 +275,21 @@ export default function ResultsPage() {
           </div>
         )}
 
-        {/* Play again */}
-        <Button onClick={handlePlayAgain} className="w-full" size="lg">
-          Play Again
-        </Button>
+        {showRetryClaim ? (
+          <Button onClick={handleRetryClaim} className="w-full" size="lg">
+            Retry Claim
+          </Button>
+        ) : (
+          <Button onClick={handlePlayAgain} disabled={!canPlayAgain} className="w-full" size="lg">
+            {claimStillRunning ? "Claiming Reward..." : "Play Again"}
+          </Button>
+        )}
+
+        {claimStillRunning && (
+          <p className="text-center text-xs text-faint">
+            This updates automatically when your reward is ready.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -202,9 +309,9 @@ function SettlementStatus({
       return (
         <div className="w-full p-2 px-3 bg-[rgba(74,240,120,0.06)] border border-[rgba(74,240,120,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
           <span className="font-mono text-xs font-semibold text-foreground">
-            On-chain Settlement
+            Preparing Reward Claim
           </span>
-          <span className="text-xs text-muted">Preparing settlement...</span>
+          <span className="text-xs text-muted">Preparing proof inputs...</span>
         </div>
       );
     case "proving": {
@@ -224,7 +331,7 @@ function SettlementStatus({
       return (
         <div className="w-full p-2 px-3 bg-[rgba(74,180,240,0.06)] border border-[rgba(74,180,240,0.25)] rounded-[10px] flex flex-col gap-1 items-start">
           <span className="font-mono text-xs font-semibold text-foreground">
-            Generating ZK Proof...
+            Generating Reward Proof...
           </span>
           <span className="text-xs text-muted">{displayMessage}</span>
           <div className="w-full bg-[rgba(255,255,255,0.05)] rounded-full h-1 mt-0.5">
@@ -240,15 +347,19 @@ function SettlementStatus({
       return (
         <div className="w-full p-2 px-3 bg-[rgba(74,180,240,0.06)] border border-[rgba(74,180,240,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
           <span className="font-mono text-xs font-semibold text-foreground">
-            Submitting to Soroban...
+            Claiming on Soroban...
           </span>
-          <span className="text-xs text-muted">Signing and submitting settle_game transaction</span>
+          <span className="text-xs text-muted">
+            Signing and submitting the settle_game transaction
+          </span>
         </div>
       );
     case "settled":
       return (
         <div className="w-full p-2 px-3 bg-[rgba(74,240,120,0.06)] border border-[rgba(74,240,120,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
-          <span className="font-mono text-xs font-semibold text-foreground">Settled On-chain</span>
+          <span className="font-mono text-xs font-semibold text-foreground">
+            Reward Claimed On-chain
+          </span>
           <a
             href={`https://stellar.expert/explorer/testnet/tx/${settlement.txHash}`}
             target="_blank"
@@ -262,7 +373,7 @@ function SettlementStatus({
     case "error":
       return (
         <div className="w-full p-2 px-3 bg-[rgba(240,74,74,0.06)] border border-[rgba(240,74,74,0.25)] rounded-[10px] flex flex-col gap-0.5 items-start">
-          <span className="font-mono text-xs font-semibold text-loss">Settlement Failed</span>
+          <span className="font-mono text-xs font-semibold text-loss">Reward Claim Failed</span>
           <span className="text-xs text-muted">{settlement.message}</span>
         </div>
       );

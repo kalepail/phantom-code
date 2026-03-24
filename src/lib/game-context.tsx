@@ -26,6 +26,7 @@ import {
   buildStartGameTx,
   buildCommitGuessTx,
   buildSettleGameTx,
+  getGameRecord,
   getPendingRoundRecord,
 } from "@/lib/stellar/contract";
 import { getLatestLedger } from "@/lib/stellar/rpc";
@@ -33,6 +34,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { TIERS } from "@/lib/game";
 import type { TierKey, GuessResult, PayoutInfo } from "@/lib/game";
 import type { ProofResult } from "@/lib/proof";
+import { loadPersistedGame, removePersistedGame, savePersistedGame } from "@/lib/game/persistence";
 
 export interface SettlementResult {
   txHash: string;
@@ -57,6 +59,13 @@ export interface GuessResolveProgress {
   targetLedger: number;
 }
 
+export interface RestoreGameResult {
+  status: "restored" | "not_found" | "forbidden" | "unavailable";
+  gameState?: GameState;
+  completed?: boolean;
+  message?: string;
+}
+
 interface GameContextValue {
   // On-chain PHANTOM balance (divided by 1e7). null when disconnected or loading.
   displayBalance: number | null;
@@ -75,6 +84,8 @@ interface GameContextValue {
   ) => Promise<GuessResolveResult>;
   /** Process a round locally after receiving on-chain entropy */
   processRound: (guess: number[], entropy: bigint) => GuessResult | null;
+  /** Restore a persisted game for a route refresh/deep link. */
+  restoreGameById: (gameId: string) => Promise<RestoreGameResult>;
   /** Settle game on-chain with ZK proof */
   settleGame: (proofResult: ProofResult) => Promise<SettlementResult>;
   getPayoutInfo: () => PayoutInfo | null;
@@ -95,6 +106,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const {
     gameState,
     initEngine,
+    restoreGame,
     computeGuessHash,
     processRound,
     setPendingRound,
@@ -104,6 +116,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     giveUp,
     resetGame,
   } = useGame();
+
+  useEffect(() => {
+    if (!gameState) return;
+    savePersistedGame(walletState.address, gameState);
+  }, [gameState, walletState.address]);
 
   // Auto-trigger signup bonus on first wallet connection
   useEffect(() => {
@@ -314,15 +331,92 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [config, walletState, gameState, signTx, queryClient],
   );
 
+  const restoreGameById = useCallback(
+    async (gameId: string): Promise<RestoreGameResult> => {
+      if (!config) {
+        return {
+          status: "unavailable",
+          message: "Config is still loading",
+        };
+      }
+
+      let parsedGameId: bigint;
+      try {
+        parsedGameId = BigInt(gameId);
+      } catch {
+        return {
+          status: "not_found",
+          message: "Invalid game ID",
+        };
+      }
+
+      const record = await getGameRecord(config, parsedGameId);
+      if (!record) {
+        removePersistedGame(gameId);
+        return {
+          status: "not_found",
+          message: "Game not found on-chain",
+        };
+      }
+
+      if (walletState.address && record.player !== walletState.address) {
+        return {
+          status: "forbidden",
+          completed: record.settled,
+          message: "This game belongs to a different wallet",
+        };
+      }
+
+      const snapshot = loadPersistedGame(gameId);
+      if (!snapshot) {
+        return {
+          status: "unavailable",
+          completed: record.settled,
+          message: record.settled
+            ? "This game is complete, but its local state is not available on this device"
+            : "This game can only be resumed from the device that started it",
+        };
+      }
+
+      if (snapshot.owner && snapshot.owner !== record.player) {
+        removePersistedGame(gameId);
+        return {
+          status: "unavailable",
+          completed: record.settled,
+          message: "Saved local state did not match the on-chain owner",
+        };
+      }
+
+      if (walletState.address && snapshot.owner && snapshot.owner !== walletState.address) {
+        return {
+          status: "forbidden",
+          completed: record.settled,
+          message: "This saved game belongs to a different wallet",
+        };
+      }
+
+      const restoredState = await restoreGame(snapshot);
+      return {
+        status: "restored",
+        gameState: restoredState,
+        completed: restoredState.gameOver || record.settled,
+      };
+    },
+    [config, walletState.address, restoreGame],
+  );
+
   const handleGiveUp = useCallback(() => {
     clearPendingRound();
     giveUp();
   }, [clearPendingRound, giveUp]);
 
   const handleResetGame = useCallback(() => {
+    if (gameState?.gameId) {
+      removePersistedGame(gameState.gameId);
+    }
     clearPendingRound();
     resetGame();
-  }, [clearPendingRound, resetGame]);
+  }, [clearPendingRound, gameState?.gameId, resetGame]);
 
   const value = useMemo<GameContextValue>(
     () => ({
@@ -333,6 +427,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       commitGuess,
       resolveCommittedGuess,
       processRound,
+      restoreGameById,
       settleGame,
       getPayoutInfo,
       getShareCard,
@@ -347,6 +442,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       commitGuess,
       resolveCommittedGuess,
       processRound,
+      restoreGameById,
       settleGame,
       getPayoutInfo,
       getShareCard,

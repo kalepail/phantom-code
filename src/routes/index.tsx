@@ -15,7 +15,7 @@ export default function LobbyPage() {
   const navigate = useNavigate();
   const { playSFX, initAudio } = useAudio();
   const { showToast } = useToast();
-  const { displayBalance, airdropping, startGame } = useGameContext();
+  const { displayBalance, airdropping, gameState, startGame } = useGameContext();
   const { state: walletState } = useWallet();
 
   const [selectedTier, setSelectedTier] = useState<TierKey>("standard");
@@ -35,6 +35,15 @@ export default function LobbyPage() {
 
   const handleStart = useCallback(async () => {
     initAudio();
+
+    if (gameState) {
+      playSFX("tap");
+      navigate({
+        to: gameState.gameOver ? "/results/$gameId" : "/play/$gameId",
+        params: { gameId: gameState.gameId },
+      });
+      return;
+    }
 
     if (bal < config.wager) {
       playSFX("error");
@@ -60,7 +69,17 @@ export default function LobbyPage() {
     } finally {
       setStarting(false);
     }
-  }, [bal, config.wager, selectedTier, initAudio, playSFX, showToast, startGame, navigate]);
+  }, [
+    bal,
+    config.wager,
+    gameState,
+    selectedTier,
+    initAudio,
+    playSFX,
+    showToast,
+    startGame,
+    navigate,
+  ]);
 
   const handleHowToPlay = useCallback(() => {
     initAudio();
@@ -68,7 +87,28 @@ export default function LobbyPage() {
     navigate({ to: "/how-to-play" });
   }, [initAudio, playSFX, navigate]);
 
-  const canStart = walletState.connected && bal >= config.wager && !starting;
+  const hasPendingGame = Boolean(gameState);
+  const pendingGameIsComplete = Boolean(gameState?.gameOver);
+  const primaryDisabled =
+    !walletState.connected || starting || (!hasPendingGame && bal < config.wager);
+  const primaryLabel = hasPendingGame
+    ? pendingGameIsComplete
+      ? "Return to Claim Reward"
+      : "Resume Game"
+    : starting
+      ? "Starting..."
+      : "Start Game";
+  const primaryHint = !walletState.connected
+    ? "Connect wallet to play"
+    : hasPendingGame
+      ? pendingGameIsComplete
+        ? "Your last run is finished, but the reward flow is not complete yet"
+        : "You already have a run in progress"
+      : starting
+        ? "Signing and submitting to chain (~5s)"
+        : bal < config.wager
+          ? "Insufficient balance"
+          : `Wager ${config.wager} PHANTOM — ${config.maxRounds} guesses — ${config.multiplier}x payout`;
 
   return (
     <div className="flex items-center justify-center min-h-full px-6 py-8">
@@ -131,23 +171,28 @@ export default function LobbyPage() {
         {/* Game info */}
         <WagerDisplay tier={selectedTier} />
 
+        {hasPendingGame && (
+          <div className="w-full rounded-[12px] border border-[rgba(74,180,240,0.25)] bg-[rgba(74,180,240,0.06)] px-4 py-3">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground">
+              {pendingGameIsComplete ? "Reward Pending" : "Active Run"}
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              {pendingGameIsComplete
+                ? `Game #${gameState?.gameId} is complete. Return to the result screen and wait for the proof and on-chain claim before starting another run.`
+                : `Game #${gameState?.gameId} is still active. Finish it before starting a new run.`}
+            </p>
+          </div>
+        )}
+
         {/* Start button */}
         <Button
           onClick={handleStart}
-          disabled={!canStart}
+          disabled={primaryDisabled}
           className="w-full flex flex-col items-center gap-0.5"
           size="lg"
         >
-          <span className="font-bold">{starting ? "Starting..." : "Start Game"}</span>
-          <span className="text-xs opacity-60 font-normal">
-            {!walletState.connected
-              ? "Connect wallet to play"
-              : starting
-                ? "Signing and submitting to chain (~5s)"
-                : bal < config.wager
-                  ? "Insufficient balance"
-                  : `Wager ${config.wager} PHANTOM — ${config.maxRounds} guesses — ${config.multiplier}x payout`}
-          </span>
+          <span className="font-bold">{primaryLabel}</span>
+          <span className="text-xs opacity-60 font-normal">{primaryHint}</span>
         </Button>
 
         {/* How to play */}
