@@ -11,7 +11,7 @@ interface GuessRowProps {
 
 export default function GuessRow({ guess, feedback, roundNum, revealing }: GuessRowProps) {
   return (
-    <div className="flex items-center gap-2 p-2 bg-surface rounded-[10px] border border-border animate-row-enter min-h-[52px]">
+    <div className="flex shrink-0 items-center gap-2 rounded-[10px] border border-border bg-surface p-2 min-h-[52px] animate-row-enter">
       <span className="font-mono text-xs text-faint w-5 text-center shrink-0">{roundNum}</span>
       <div className="flex gap-1 flex-1 justify-center">
         {guess.map((digit, i) => {

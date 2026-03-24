@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Clock3, LockKeyhole, Sparkles, Waves, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -58,6 +58,42 @@ function wait(ms: number) {
   });
 }
 
+function findNextActiveSlot(
+  currentSlot: number,
+  input: (number | null)[],
+  lockedPositions: boolean[],
+): number {
+  for (let i = currentSlot + 1; i < 4; i++) {
+    if (!lockedPositions[i] && input[i] === null) {
+      return i;
+    }
+  }
+
+  for (let i = 0; i < 4; i++) {
+    if (!lockedPositions[i] && input[i] === null && i !== currentSlot) {
+      return i;
+    }
+  }
+
+  for (let i = currentSlot + 1; i < 4; i++) {
+    if (!lockedPositions[i]) {
+      return i;
+    }
+  }
+
+  return currentSlot;
+}
+
+function findFirstUnlockedSlot(lockedPositions: boolean[]): number {
+  for (let i = 0; i < 4; i++) {
+    if (!lockedPositions[i]) {
+      return i;
+    }
+  }
+
+  return 0;
+}
+
 export default function GameBoard({
   gameState,
   onCommitGuess,
@@ -70,6 +106,9 @@ export default function GameBoard({
   const { showToast } = useToast();
   const boardRef = useRef<HTMLDivElement>(null);
   const flowRunRef = useRef(0);
+  const currentInputRef = useRef<(number | null)[]>([null, null, null, null]);
+  const activeSlotRef = useRef(0);
+  const timeoutIdsRef = useRef<number[]>([]);
 
   const [currentInput, setCurrentInput] = useState<(number | null)[]>([null, null, null, null]);
   const [activeSlot, setActiveSlot] = useState(0);
@@ -80,11 +119,45 @@ export default function GameBoard({
 
   const isBusy = flowStage !== "idle";
 
+  const syncCurrentInput = useCallback((next: (number | null)[]) => {
+    currentInputRef.current = next;
+    setCurrentInput(next);
+  }, []);
+
+  const syncActiveSlot = useCallback((next: number) => {
+    activeSlotRef.current = next;
+    setActiveSlot(next);
+  }, []);
+
+  const clearFlowTimers = useCallback(() => {
+    timeoutIdsRef.current.forEach((timeoutId) => {
+      window.clearTimeout(timeoutId);
+    });
+    timeoutIdsRef.current = [];
+  }, []);
+
+  const scheduleFlowTimeout = useCallback((callback: () => void, ms: number) => {
+    const timeoutId = window.setTimeout(() => {
+      timeoutIdsRef.current = timeoutIdsRef.current.filter((id) => id !== timeoutId);
+      callback();
+    }, ms);
+    timeoutIdsRef.current.push(timeoutId);
+  }, []);
+
   const resetFlow = useCallback(() => {
+    clearFlowTimers();
     setFlowStage("idle");
     setPendingRound(null);
     setRevealingIndex(null);
-  }, []);
+  }, [clearFlowTimers]);
+
+  useEffect(() => {
+    currentInputRef.current = currentInput;
+  }, [currentInput]);
+
+  useEffect(() => {
+    activeSlotRef.current = activeSlot;
+  }, [activeSlot]);
 
   // Reset input when round changes, preserving locked positions
   useEffect(() => {
@@ -94,17 +167,15 @@ export default function GameBoard({
         newInput[i] = gameState.phantomCode[i];
       }
     }
-    setCurrentInput(newInput);
-
-    let firstUnlocked = -1;
-    for (let i = 0; i < 4; i++) {
-      if (!gameState.lockedPositions[i]) {
-        firstUnlocked = i;
-        break;
-      }
-    }
-    setActiveSlot(firstUnlocked >= 0 ? firstUnlocked : 0);
-  }, [gameState.currentRound, gameState.lockedPositions, gameState.phantomCode]);
+    syncCurrentInput(newInput);
+    syncActiveSlot(findFirstUnlockedSlot(gameState.lockedPositions));
+  }, [
+    gameState.currentRound,
+    gameState.lockedPositions,
+    gameState.phantomCode,
+    syncActiveSlot,
+    syncCurrentInput,
+  ]);
 
   // Scroll board to bottom when new rows or a pending row are added
   useEffect(() => {
@@ -119,92 +190,87 @@ export default function GameBoard({
   useEffect(() => {
     return () => {
       flowRunRef.current += 1;
+      clearFlowTimers();
     };
-  }, []);
+  }, [clearFlowTimers]);
 
   const handleDigitInput = useCallback(
     (digit: number) => {
       if (gameState.gameOver || isBusy) return;
-      if (activeSlot < 0 || activeSlot >= 4) return;
-      if (gameState.lockedPositions[activeSlot]) return;
+      const slot = activeSlotRef.current;
+      if (slot < 0 || slot >= 4) return;
+      if (gameState.lockedPositions[slot]) return;
 
       playSFX("place");
 
-      setCurrentInput((prev) => {
-        const next = [...prev];
-        next[activeSlot] = digit;
-        return next;
-      });
-
-      let next = -1;
-      for (let i = activeSlot + 1; i < 4; i++) {
-        if (!gameState.lockedPositions[i] && currentInput[i] === null) {
-          next = i;
-          break;
-        }
-      }
-      if (next === -1) {
-        for (let i = 0; i < 4; i++) {
-          if (!gameState.lockedPositions[i] && currentInput[i] === null && i !== activeSlot) {
-            next = i;
-            break;
-          }
-        }
-      }
-      if (next === -1) {
-        for (let i = activeSlot + 1; i < 4; i++) {
-          if (!gameState.lockedPositions[i]) {
-            next = i;
-            break;
-          }
-        }
-      }
-      if (next !== -1) setActiveSlot(next);
+      const nextInput = [...currentInputRef.current];
+      nextInput[slot] = digit;
+      syncCurrentInput(nextInput);
+      syncActiveSlot(findNextActiveSlot(slot, nextInput, gameState.lockedPositions));
     },
-    [activeSlot, currentInput, gameState.gameOver, gameState.lockedPositions, isBusy, playSFX],
+    [
+      gameState.gameOver,
+      gameState.lockedPositions,
+      isBusy,
+      playSFX,
+      syncActiveSlot,
+      syncCurrentInput,
+    ],
   );
 
   const handleDelete = useCallback(() => {
     if (gameState.gameOver || isBusy) return;
+    const slot = activeSlotRef.current;
 
-    if (currentInput[activeSlot] !== null && !gameState.lockedPositions[activeSlot]) {
+    if (currentInputRef.current[slot] !== null && !gameState.lockedPositions[slot]) {
       playSFX("delete");
-      setCurrentInput((prev) => {
-        const next = [...prev];
-        next[activeSlot] = null;
-        return next;
-      });
+      const nextInput = [...currentInputRef.current];
+      nextInput[slot] = null;
+      syncCurrentInput(nextInput);
     } else {
-      for (let i = activeSlot - 1; i >= 0; i--) {
+      for (let i = slot - 1; i >= 0; i--) {
         if (!gameState.lockedPositions[i]) {
-          setActiveSlot(i);
           playSFX("delete");
-          setCurrentInput((prev) => {
-            const next = [...prev];
-            next[i] = null;
-            return next;
-          });
+          syncActiveSlot(i);
+          const nextInput = [...currentInputRef.current];
+          nextInput[i] = null;
+          syncCurrentInput(nextInput);
           break;
         }
       }
     }
-  }, [activeSlot, currentInput, gameState.gameOver, gameState.lockedPositions, isBusy, playSFX]);
+  }, [
+    gameState.gameOver,
+    gameState.lockedPositions,
+    isBusy,
+    playSFX,
+    syncActiveSlot,
+    syncCurrentInput,
+  ]);
 
   const handleSubmitResult = useCallback(
-    (result: GuessResult) => {
+    (result: GuessResult, runId: number) => {
+      clearFlowTimers();
       setFlowStage("revealing");
       setRevealingIndex(gameState.guesses.length);
 
       if (result.feedback.sealCount > 0) {
-        window.setTimeout(() => playSFX("seal"), 600);
+        scheduleFlowTimeout(() => {
+          if (flowRunRef.current !== runId) return;
+          playSFX("seal");
+        }, 600);
       }
 
-      window.setTimeout(() => {
-        resetFlow();
-      }, 1050);
+      if (!result.gameOver) {
+        scheduleFlowTimeout(() => {
+          if (flowRunRef.current !== runId) return;
+          resetFlow();
+        }, 1050);
+      }
 
       if (result.gameOver) {
-        window.setTimeout(() => {
+        scheduleFlowTimeout(() => {
+          if (flowRunRef.current !== runId) return;
           playSFX(result.won ? "win" : "lose");
           navigate({
             to: "/results/$gameId",
@@ -213,13 +279,22 @@ export default function GameBoard({
         }, 1650);
       }
     },
-    [gameState.gameId, gameState.guesses.length, navigate, playSFX, resetFlow],
+    [
+      clearFlowTimers,
+      gameState.gameId,
+      gameState.guesses.length,
+      navigate,
+      playSFX,
+      resetFlow,
+      scheduleFlowTimeout,
+    ],
   );
 
   const handleSubmit = useCallback(async () => {
     if (gameState.gameOver || flowStage !== "idle") return;
 
-    const allFilled = currentInput.every((value) => value !== null);
+    const nextGuess = currentInputRef.current;
+    const allFilled = nextGuess.every((value) => value !== null);
     if (!allFilled) {
       playSFX("error");
       setShaking(true);
@@ -228,7 +303,7 @@ export default function GameBoard({
       return;
     }
 
-    const guess = [...(currentInput as number[])];
+    const guess = [...(nextGuess as number[])];
     const runId = flowRunRef.current + 1;
     flowRunRef.current = runId;
 
@@ -278,7 +353,7 @@ export default function GameBoard({
       setPendingRound(null);
       const result = onProcessRound(guess, resolveResult.entropy);
       if (result) {
-        handleSubmitResult(result);
+        handleSubmitResult(result, runId);
         return;
       }
 
@@ -292,7 +367,6 @@ export default function GameBoard({
       showToast(message, { variant: "error" });
     }
   }, [
-    currentInput,
     gameState.gameOver,
     flowStage,
     onCommitGuess,
@@ -307,60 +381,68 @@ export default function GameBoard({
   const handleGiveUp = useCallback(() => {
     if (flowStage !== "idle") return;
     flowRunRef.current += 1;
+    resetFlow();
     playSFX("lose");
     onGiveUp();
     navigate({
       to: "/results/$gameId",
       params: { gameId: gameState.gameId },
     });
-  }, [gameState.gameId, flowStage, onGiveUp, navigate, playSFX]);
+  }, [gameState.gameId, flowStage, navigate, onGiveUp, playSFX, resetFlow]);
+
+  const handleWindowKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (gameState.gameOver || isBusy) return;
+
+    if (e.key >= "0" && e.key <= "9") {
+      handleDigitInput(Number.parseInt(e.key, 10));
+      e.preventDefault();
+      return;
+    }
+
+    if (e.key === "Backspace" || e.key === "Delete") {
+      handleDelete();
+      e.preventDefault();
+      return;
+    }
+
+    if (e.key === "Enter") {
+      void handleSubmit();
+      e.preventDefault();
+      return;
+    }
+
+    if (e.key === "ArrowLeft") {
+      for (let i = activeSlotRef.current - 1; i >= 0; i--) {
+        if (!gameState.lockedPositions[i]) {
+          playSFX("tap");
+          syncActiveSlot(i);
+          break;
+        }
+      }
+      e.preventDefault();
+      return;
+    }
+
+    if (e.key === "ArrowRight") {
+      for (let i = activeSlotRef.current + 1; i < 4; i++) {
+        if (!gameState.lockedPositions[i]) {
+          playSFX("tap");
+          syncActiveSlot(i);
+          break;
+        }
+      }
+      e.preventDefault();
+    }
+  });
 
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (gameState.gameOver || isBusy) return;
-
-      if (e.key >= "0" && e.key <= "9") {
-        handleDigitInput(Number.parseInt(e.key, 10));
-        e.preventDefault();
-      } else if (e.key === "Backspace" || e.key === "Delete") {
-        handleDelete();
-        e.preventDefault();
-      } else if (e.key === "Enter") {
-        handleSubmit();
-        e.preventDefault();
-      } else if (e.key === "ArrowLeft") {
-        for (let i = activeSlot - 1; i >= 0; i--) {
-          if (!gameState.lockedPositions[i]) {
-            playSFX("tap");
-            setActiveSlot(i);
-            break;
-          }
-        }
-        e.preventDefault();
-      } else if (e.key === "ArrowRight") {
-        for (let i = activeSlot + 1; i < 4; i++) {
-          if (!gameState.lockedPositions[i]) {
-            playSFX("tap");
-            setActiveSlot(i);
-            break;
-          }
-        }
-        e.preventDefault();
-      }
+    const listener = (event: KeyboardEvent) => {
+      handleWindowKeyDown(event);
     };
 
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [
-    activeSlot,
-    gameState.gameOver,
-    gameState.lockedPositions,
-    isBusy,
-    handleDigitInput,
-    handleDelete,
-    handleSubmit,
-    playSFX,
-  ]);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   const displayRound = gameState.gameOver ? gameState.currentRound : gameState.currentRound + 1;
   const allFilled = currentInput.every((value) => value !== null);
@@ -377,7 +459,7 @@ export default function GameBoard({
       : gameState.guesses.length + 1;
 
   return (
-    <div className="flex flex-col h-[100dvh] overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
         <div className="flex items-center gap-2">
           <span className="font-mono text-sm font-semibold text-foreground">
@@ -420,7 +502,7 @@ export default function GameBoard({
 
       <div
         ref={boardRef}
-        className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2 [-webkit-overflow-scrolling:touch]"
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3 [-webkit-overflow-scrolling:touch]"
       >
         {gameState.guesses.map((guess, index) => (
           <GuessRow
@@ -442,18 +524,20 @@ export default function GameBoard({
       </div>
 
       {isBusy && flowStage !== "revealing" && (
-        <CommitAnimation
-          stage={commitStage}
-          round={displayRound}
-          commitTxHash={pendingRound?.commitTxHash}
-          resolveTxHash={pendingRound?.resolveTxHash}
-        />
+        <div className="shrink-0">
+          <CommitAnimation
+            stage={commitStage}
+            round={displayRound}
+            commitTxHash={pendingRound?.commitTxHash}
+            resolveTxHash={pendingRound?.resolveTxHash}
+          />
+        </div>
       )}
 
-      {!gameState.gameOver && (
+      {!gameState.gameOver && !isBusy && (
         <>
           <div
-            className={cn("px-4 py-3 border-t border-border shrink-0", shaking && "animate-shake")}
+            className={cn("shrink-0 border-t border-border px-4 py-3", shaking && "animate-shake")}
           >
             <div className="mb-3 flex items-center justify-between rounded-[12px] border border-border/80 bg-surface px-3 py-2">
               <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-muted">
@@ -475,7 +559,7 @@ export default function GameBoard({
                   onClick={() => {
                     if (!gameState.lockedPositions[index] && !isBusy) {
                       playSFX("tap");
-                      setActiveSlot(index);
+                      syncActiveSlot(index);
                     }
                   }}
                 />
@@ -516,19 +600,22 @@ function PendingGuessRow({
             : "Entropy sealed, preparing reveal";
 
   return (
-    <div className="relative overflow-hidden rounded-[14px] border border-primary/20 bg-[linear-gradient(135deg,rgba(74,240,192,0.08),rgba(255,255,255,0.02))] p-3 animate-row-enter">
+    <div className="relative min-h-[60px] shrink-0 overflow-hidden rounded-[14px] border border-primary/20 bg-[linear-gradient(135deg,rgba(74,240,192,0.08),rgba(255,255,255,0.02))] px-3 py-2.5 animate-row-enter">
       <div className="pointer-events-none absolute inset-0 animate-stage-sweep bg-[linear-gradient(90deg,transparent,rgba(74,240,192,0.08),transparent)]" />
-      <div className="relative flex items-center gap-2">
+      <div className="relative flex items-center gap-3">
         <span className="w-5 shrink-0 text-center font-mono text-xs text-faint">{roundNum}</span>
-        <div className="flex flex-1 justify-center gap-1">
-          {guess.map((digit, index) => (
-            <div
-              key={`${digit}-${index}`}
-              className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-primary/20 bg-background/70 font-mono text-lg font-bold text-primary/90 shadow-[0_0_18px_rgba(74,240,192,0.07)]"
-            >
-              {digit}
-            </div>
-          ))}
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 text-[11px] text-muted sm:truncate">{stageText}</div>
+          <div className="flex shrink-0 gap-1">
+            {guess.map((digit, index) => (
+              <div
+                key={`${digit}-${index}`}
+                className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-primary/20 bg-background/70 font-mono text-lg font-bold text-primary/90 shadow-[0_0_18px_rgba(74,240,192,0.07)]"
+              >
+                {digit}
+              </div>
+            ))}
+          </div>
         </div>
         <div className="ml-1 shrink-0 text-right">
           <div className="inline-flex items-center gap-1 rounded-full border border-primary/15 bg-background/60 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
@@ -537,7 +624,6 @@ function PendingGuessRow({
           </div>
         </div>
       </div>
-      <div className="relative mt-2 pl-7 text-[11px] text-muted">{stageText}</div>
     </div>
   );
 }
