@@ -13,6 +13,7 @@ import process from "node:process";
 const DEFAULT_BASE_URL = process.env.BASE_URL ?? "http://localhost:5173";
 const REAL_HOME = process.env.HOME ?? process.cwd();
 const AGENT_BROWSER_HOME = resolve(process.cwd(), ".agent-browser-home");
+const AGENT_BROWSER_SOCKET_DIR = process.env.AGENT_BROWSER_SOCKET_DIR ?? "/tmp/ab";
 const CHROMIUM_RUNTIME_CACHE_PATH =
   process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(REAL_HOME, "Library", "Caches", "ms-playwright");
 const DEFAULT_OUTPUT_DIR = resolve(process.cwd(), "test-results", "e2e-smoke");
@@ -91,6 +92,7 @@ function agentBrowserEnv(cdpPort) {
     AGENT_BROWSER_DEFAULT_TIMEOUT: DEFAULT_TIMEOUT,
     AGENT_BROWSER_HEADED: "false",
     HOME: AGENT_BROWSER_HOME,
+    AGENT_BROWSER_SOCKET_DIR,
     PLAYWRIGHT_BROWSERS_PATH: CHROMIUM_RUNTIME_CACHE_PATH,
     AGENT_BROWSER_ARGS: [`--remote-debugging-port=${cdpPort}`, "--remote-allow-origins=*"].join(
       ",",
@@ -104,17 +106,13 @@ function runAgentBrowser(
   args,
   { captureStdout = false, allowFailure = false } = {},
 ) {
-  const command = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-  const result = spawnSync(
-    command,
-    ["exec", "agent-browser", "--session", session, "--headed", "false", ...args],
-    {
-      cwd: process.cwd(),
-      env: agentBrowserEnv(cdpPort),
-      encoding: "utf8",
-      stdio: "pipe",
-    },
-  );
+  const command = process.platform === "win32" ? "agent-browser.cmd" : "agent-browser";
+  const result = spawnSync(command, ["--session", session, "--headed", "false", ...args], {
+    cwd: process.cwd(),
+    env: agentBrowserEnv(cdpPort),
+    encoding: "utf8",
+    stdio: "pipe",
+  });
 
   if (!allowFailure && result.status !== 0) {
     const detail = [result.stderr?.trim(), result.stdout?.trim()].filter(Boolean).join("\n");
@@ -439,6 +437,121 @@ async function captureBrowserLogs(session, cdpPort, outputDir, prefix = "agent-b
   await writeTextFile(join(outputDir, `${prefix}-console.txt`), consoleResult.stdout);
   await writeTextFile(join(outputDir, `${prefix}-errors.txt`), errorsResult.stdout);
   return { console: consoleResult.stdout, errors: errorsResult.stdout };
+}
+
+function parseSessionKeyStorage(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasValidSessionRule(parsedStorage) {
+  return typeof parsedStorage?.contextRuleId === "number" && parsedStorage.contextRuleId > 0;
+}
+
+async function readSessionKeyState(session, cdpPort) {
+  const raw = normalizeEvalString(
+    evalInBrowser(
+      session,
+      cdpPort,
+      `(() => {
+        const quickSignButton = document.querySelector('button[title*="Enable quick signing"]');
+        const sessionBadge = document.querySelector('[title^="Session key active"]');
+        const storage = localStorage.getItem("phantom-session-key");
+        return JSON.stringify({
+          quickSignButton: !!quickSignButton,
+          sessionBadge: !!sessionBadge,
+          storage,
+        });
+      })()`,
+    ),
+  );
+
+  if (!raw || raw === "null" || raw === "undefined") {
+    return {
+      quickSignButton: false,
+      sessionBadge: false,
+      storage: null,
+      parsedStorage: null,
+    };
+  }
+
+  const parsed = typeof raw === "string" ? parseJsonOutput(raw, "session-key-state") : raw;
+  const parsedStorage = parseSessionKeyStorage(parsed.storage);
+  return {
+    quickSignButton: Boolean(parsed.quickSignButton),
+    sessionBadge: Boolean(parsed.sessionBadge),
+    storage:
+      typeof parsed.storage === "string" && parsed.storage.length > 0 ? parsed.storage : null,
+    parsedStorage,
+  };
+}
+
+async function enableQuickSignIfNeeded(session, cdpPort, outputDir, summary) {
+  log("Enabling quick sign...");
+
+  const initialState = await readSessionKeyState(session, cdpPort);
+  let clicked = false;
+
+  if (initialState.quickSignButton) {
+    await clickSelector(
+      session,
+      cdpPort,
+      'button[title*="Enable quick signing"]',
+      "Could not click Quick Sign button",
+    );
+    clicked = true;
+  }
+
+  const deadline = Date.now() + 45_000;
+  let currentState = initialState;
+  while (Date.now() < deadline) {
+    currentState = await readSessionKeyState(session, cdpPort);
+
+    if (currentState.sessionBadge && currentState.parsedStorage) {
+      break;
+    }
+    await sleep(500);
+  }
+
+  assertTrue(currentState.sessionBadge, "Quick Sign did not activate session badge");
+  assertTrue(currentState.parsedStorage, "Quick Sign did not persist session key state");
+  assertTrue(
+    hasValidSessionRule(currentState.parsedStorage),
+    "Quick Sign session key did not persist a valid single context rule",
+  );
+  assertTrue(
+    typeof currentState.parsedStorage.contractId === "string" &&
+      currentState.parsedStorage.contractId.startsWith("C"),
+    "Quick Sign session key did not persist the Phantom contract id",
+  );
+  assertTrue(
+    typeof currentState.parsedStorage.sessionPolicyContractId === "string" &&
+      currentState.parsedStorage.sessionPolicyContractId.startsWith("C"),
+    "Quick Sign session key did not persist the policy contract id",
+  );
+
+  summary.sessionKey = {
+    attempted: true,
+    enabled: true,
+    buttonFound: initialState.quickSignButton,
+    clicked,
+    active: true,
+    badgeFound: true,
+    badgeVisible: true,
+    buttonVisible: false,
+    storagePresent: true,
+    contractId: currentState.parsedStorage.contractId,
+    contextRuleId: currentState.parsedStorage.contextRuleId,
+    sessionPolicyContractId: currentState.parsedStorage.sessionPolicyContractId,
+  };
+
+  await capturePageArtifacts(session, cdpPort, outputDir, "session-key-enabled");
+  log("  Quick Sign enabled and verified.");
 }
 
 async function fetchJson(url, init) {
@@ -951,6 +1064,8 @@ async function verifyWalletFlow(session, cdpPort, baseUrl, outputDir, cdpHandle,
     log(`  Wallet connected: ${walletAddress} (${credentials.length} credential(s))`);
     if (fullAddress) log(`  Full address: ${fullAddress}`);
   }
+
+  await enableQuickSignIfNeeded(session, cdpPort, outputDir, summary);
 }
 
 // ---------------------------------------------------------------------------
@@ -1125,8 +1240,9 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
 
   // --- Play guesses ---
   // The game has a number pad (grid) with digit buttons 1-9,0 + backspace + submit.
-  // EVERY guess triggers an on-chain submit_guess transaction (~5-10s each).
-  // The board shows "Committing guess to chain..." during each submission.
+  // Every guess now runs a two-step on-chain round flow:
+  // commit_guess followed by resolve_round.
+  // The UI may surface either/both phases while the round is in flight.
 
   const guesses = [
     [1, 2, 3, 4],
@@ -1176,12 +1292,19 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
       })()`,
     );
 
-    // Every guess triggers an on-chain submit_guess transaction.
-    // Wait for "Committing guess to chain" indicator to disappear.
-    log(`  Guess ${gi + 1} submitted — waiting for on-chain submit_guess tx (~5-10s)...`);
+    // Every guess now requires commit_guess + resolve_round.
+    // Wait for the round-in-flight indicator(s) to disappear.
+    log(`  Guess ${gi + 1} submitted — waiting for commit_guess + resolve_round (~20s total)...`);
 
     const txDeadline = Date.now() + 30_000;
     let txDone = false;
+    const stageSeen = {
+      signingCommit: false,
+      commitSubmitted: false,
+      waitingLedger: false,
+      resolving: false,
+      entropySealed: false,
+    };
     while (Date.now() < txDeadline) {
       const state = normalizeEvalString(
         evalInBrowser(
@@ -1191,7 +1314,13 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
           const path = location.pathname;
           if (path.startsWith("/results/")) return "results";
           const chainText = document.body.innerText.toLowerCase();
-          if (chainText.includes("committing guess to chain")) return "pending";
+          if (chainText.includes("authorizing commit") || chainText.includes("awaiting commit confirmation")) return "signingCommit";
+          if (chainText.includes("commit submitted")) return "commitSubmitted";
+          if (chainText.includes("waiting for the next ledger") || chainText.includes("next ledger")) return "waitingLedger";
+          if (chainText.includes("resolving") || chainText.includes("resolve in flight")) return "resolving";
+          if (chainText.includes("entropy sealed")) return "entropySealed";
+          if (chainText.includes("preparing reveal")) return "entropySealed";
+          if (chainText.includes("commit then resolve")) return "pending";
           // Check if guess rows reflect the new round
           const rows = document.querySelectorAll("[class*='gap-2'] > div");
           return rows.length > ${gi} ? "ready" : "loading";
@@ -1203,6 +1332,9 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
         txDone = true;
         break;
       }
+      if (state in stageSeen) {
+        stageSeen[state] = true;
+      }
       if (state === "ready") {
         txDone = true;
         break;
@@ -1210,9 +1342,15 @@ async function verifyGameFlow(session, cdpPort, baseUrl, outputDir, summary) {
       await sleep(1000);
     }
     if (!txDone) {
-      log(`  WARNING: submit_guess tx for round ${gi + 1} may not have completed in time`);
+      log(`  WARNING: round ${gi + 1} commit/resolve flow may not have completed in time`);
       await capturePageArtifacts(session, cdpPort, outputDir, `guess-${gi + 1}-timeout`);
     }
+
+    assertTrue(stageSeen.signingCommit, `Round ${gi + 1} never showed the signingCommit stage`);
+    assertTrue(stageSeen.commitSubmitted, `Round ${gi + 1} never showed the commitSubmitted stage`);
+    assertTrue(stageSeen.waitingLedger, `Round ${gi + 1} never showed the waitingLedger stage`);
+    assertTrue(stageSeen.resolving, `Round ${gi + 1} never showed the resolving stage`);
+    assertTrue(stageSeen.entropySealed, `Round ${gi + 1} never showed the entropySealed stage`);
 
     roundsPlayed += 1;
 
@@ -1429,21 +1567,21 @@ async function verifyNavigation(session, cdpPort, baseUrl, outputDir, summary) {
 async function verifySessionKeyUI(session, cdpPort, outputDir, summary) {
   log("Verifying session key UI...");
 
-  // The SessionKeyBadge should show "Quick Sign" when no session key is active
-  const hasQuickSign =
-    evalInBrowser(session, cdpPort, `document.body.innerText.includes("Quick Sign")`) === "true";
+  const state = await readSessionKeyState(session, cdpPort);
+  summary.sessionKey = {
+    ...(summary.sessionKey ?? {}),
+    badgeFound: state.sessionBadge || state.quickSignButton,
+    badgeVisible: state.sessionBadge,
+    buttonVisible: state.quickSignButton,
+    storagePresent: Boolean(state.storage),
+  };
 
-  // Or it may show "Session" if a key is already active
-  const hasSessionBadge =
-    evalInBrowser(session, cdpPort, `document.body.innerText.includes("Session")`) === "true";
-
-  const badgeFound = hasQuickSign || hasSessionBadge;
-  summary.sessionKey.badgeFound = badgeFound;
-
-  if (badgeFound) {
-    log("  Session key badge found in header.");
+  if (state.sessionBadge) {
+    log("  Session badge is active in the header.");
+  } else if (state.quickSignButton) {
+    log("  Quick Sign button is still available.");
   } else {
-    log("  WARNING: Session key badge not found — ed25519 verifier may not be configured.");
+    log("  WARNING: session key UI not found.");
   }
 
   await capturePageArtifacts(session, cdpPort, outputDir, "session-key-check");
@@ -1463,6 +1601,7 @@ async function main() {
 
   await mkdir(args.outputDir, { recursive: true });
   await mkdir(AGENT_BROWSER_HOME, { recursive: true });
+  await mkdir(AGENT_BROWSER_SOCKET_DIR, { recursive: true });
 
   const cdpPort = args.cdpPort ?? (await findFreePort());
   log(`Session: ${args.session}`);
@@ -1498,7 +1637,17 @@ async function main() {
       verified: false,
     },
     sessionKey: {
+      attempted: false,
+      enabled: false,
       badgeFound: false,
+      badgeVisible: false,
+      buttonVisible: false,
+      storagePresent: false,
+      clicked: false,
+      active: false,
+      contractId: null,
+      contextRuleId: null,
+      sessionPolicyContractId: null,
     },
     navigation: {
       howToPlay: false,

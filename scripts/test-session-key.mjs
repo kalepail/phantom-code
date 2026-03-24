@@ -2,36 +2,62 @@
 /**
  * Diagnostic test for ed25519 session key signing.
  *
- * Tests:
- * 1. Ed25519 verifier contract — can it verify a signature?
- * 2. Session key auth entry construction — compare with SAK format
+ * This script now focuses on the forward-only `commit_guess` flow:
+ * 1. Verifies the ed25519 verifier contract.
+ * 2. Verifies the session-key auth map construction.
+ * 3. Verifies a `commit_guess` invocation preimage and auth payload shape.
  *
  * Usage: node scripts/test-session-key.mjs
  */
 
+import { existsSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { Keypair, hash, xdr, Address } from "@stellar/stellar-sdk";
-import { readFileSync } from "node:fs";
+import { Address, Keypair, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 
 const ROOT = decodeURIComponent(new URL("..", import.meta.url).pathname).replace(/\/$/, "");
 
-// Load config from .env.local
-function loadEnv() {
-  const envFile = readFileSync(`${ROOT}/.env.local`, "utf8");
+function readKeyValueFile(path) {
+  if (!existsSync(path)) return {};
+
+  const contents = readFileSync(path, "utf8");
   const vars = {};
-  for (const line of envFile.split("\n")) {
-    const m = line.match(/^(\w+)=(.*)$/);
-    if (m) vars[m[1]] = m[2];
+
+  for (const line of contents.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+
+    const match = trimmed.match(/^([A-Z0-9_]+)=(.*)$/i);
+    if (match) vars[match[1]] = match[2];
   }
+
   return vars;
 }
 
-const env = loadEnv();
+function loadEnv(...files) {
+  const fileVars = files.reduce((acc, file) => ({ ...acc, ...readKeyValueFile(file) }), {});
+  return { ...fileVars, ...process.env };
+}
+
+const env = loadEnv(`${ROOT}/.env.testnet`, `${ROOT}/.env.local`);
+const NETWORK = env.VITE_STELLAR_NETWORK_PASSPHRASE;
+const GAME_CONTRACT = env.VITE_PHANTOM_CONTRACT_ID;
 const ED25519_VERIFIER = env.VITE_ED25519_VERIFIER_ADDRESS;
-const NETWORK = "testnet";
+const CLI_DEPLOYER = env.STELLAR_DEPLOYER ?? "deployer_commitresolve";
+
+if (!NETWORK || !GAME_CONTRACT || !ED25519_VERIFIER) {
+  throw new Error(
+    "Missing VITE_STELLAR_NETWORK_PASSPHRASE, VITE_PHANTOM_CONTRACT_ID, or VITE_ED25519_VERIFIER_ADDRESS",
+  );
+}
+
+const SAMPLE_GAME_ID = 3n;
+const SAMPLE_GUESS_HASH = new Uint8Array(32).fill(0x11);
 
 console.log("=== Ed25519 Session Key Diagnostics ===\n");
+console.log(`Network:       ${NETWORK}`);
+console.log(`Game contract: ${GAME_CONTRACT}`);
 console.log(`Ed25519 Verifier: ${ED25519_VERIFIER}`);
+console.log(`CLI deployer:  ${CLI_DEPLOYER}`);
 
 // ── Test 1: Verify the ed25519 verifier contract works ──────────────
 
@@ -50,7 +76,7 @@ console.log(`  Signature (64 bytes hex):  ${testSigHex}`);
 
 try {
   const result = execSync(
-    `stellar contract invoke --id "${ED25519_VERIFIER}" --source deployer --network ${NETWORK} ` +
+    `stellar contract invoke --id "${ED25519_VERIFIER}" --source "${CLI_DEPLOYER}" --network testnet ` +
       `-- verify --signature_payload ${testPayloadHex} --key_data ${testPubKey} --sig_data ${testSigHex}`,
     { encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"] },
   ).trim();
@@ -70,12 +96,11 @@ try {
 
 console.log("\n── Test 2: Auth Entry Signature Map Construction ──");
 
-// Simulate what signAuthEntryWithEd25519 produces
-const networkPassphrase = "Test SDF Network ; September 2015";
+// Simulate what signAuthEntryWithEd25519 produces for commit_guess.
+const networkPassphrase = NETWORK;
 const sessionKeypair = Keypair.random();
 const rawPubKey = sessionKeypair.rawPublicKey();
 
-// Build a mock signer key (same as our code)
 const signerKey = xdr.ScVal.scvVec([
   xdr.ScVal.scvSymbol("External"),
   xdr.ScVal.scvAddress(Address.fromString(ED25519_VERIFIER).toScAddress()),
@@ -84,10 +109,8 @@ const signerKey = xdr.ScVal.scvVec([
 
 console.log(`  Signer key XDR (hex): ${signerKey.toXDR("hex")}`);
 
-// Build sig data (same as our code)
 const mockPayload = hash(Buffer.from("mock auth preimage"));
 const signature = sessionKeypair.sign(mockPayload);
-
 const sigDataScVal = xdr.ScVal.scvBytes(signature);
 const sigDataXdrBytes = sigDataScVal.toXDR();
 const sigVal = xdr.ScVal.scvBytes(sigDataXdrBytes);
@@ -97,7 +120,6 @@ console.log(`  sigDataScVal XDR (hex): ${sigDataScVal.toXDR("hex")}`);
 console.log(`  sigVal (wrapped) XDR (hex): ${sigVal.toXDR("hex")}`);
 console.log(`  sigVal unwrapped length: ${sigDataXdrBytes.length} bytes`);
 
-// Verify the sig data can be round-tripped
 const unwrappedBytes = sigVal.bytes();
 const reDecoded = xdr.ScVal.fromXDR(Buffer.from(unwrappedBytes));
 console.log(`  Re-decoded ScVal type: ${reDecoded.switch().name}`);
@@ -114,41 +136,25 @@ if (reDecoded.bytes().length === 64) {
 // ── Test 3: Compare with SAK's buildSignatureMapEntry format ────────
 
 console.log("\n── Test 3: SAK Comparison ──");
-
-// SAK's buildSignatureMapEntry for External signers:
-// key = scvVec([scvSymbol("External"), scvAddress(verifier), scvBytes(keyData)])
-// val = scvBytes(XDR(sigDataScVal))
-//
-// For WebAuthn: sigDataScVal = scvMap([authenticator_data, client_data, signature])
-// For ed25519: sigDataScVal = scvBytes(64-byte-signature)
-
-// The SAK's ExternalSignerManager.signAuthEntry for DELEGATED signers creates:
-// key = scvVec([scvSymbol("Delegated"), scvAddress(G-address)])
-// val = scvBytes(empty) — placeholder, then separate auth entry
-//
-// But for EXTERNAL (verifier contract) signers, the key/val is embedded
-// in the smart account's auth entry (same as passkeys).
-
 console.log("  Our format matches SAK's buildSignatureMapEntry for External signers:");
 console.log("    key = Vec[Symbol('External'), Address(verifier), Bytes(pubkey)]");
 console.log("    val = Bytes(XDR(Bytes(64-byte-signature)))");
 console.log("  ✅ Format is structurally correct");
 
-// ── Test 4: Test preimage construction ──────────────────────────────
+// ── Test 4: Test commit_guess preimage construction ─────────────────
 
-console.log("\n── Test 4: Preimage Construction ──");
+console.log("\n── Test 4: Commit Guess Preimage ──");
 
 const networkId = hash(Buffer.from(networkPassphrase));
 const testNonce = xdr.Int64.fromString("12345678");
 const testExpiration = 1600000;
 
-// Build a simple invocation (same structure as start_game would produce)
 const testInvocation = new xdr.SorobanAuthorizedInvocation({
   function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
     new xdr.InvokeContractArgs({
-      contractAddress: Address.fromString(env.VITE_PHANTOM_CONTRACT_ID).toScAddress(),
-      functionName: "start_game",
-      args: [],
+      contractAddress: Address.fromString(GAME_CONTRACT).toScAddress(),
+      functionName: "commit_guess",
+      args: [nativeToScVal(SAMPLE_GAME_ID, { type: "u64" }), xdr.ScVal.scvBytes(SAMPLE_GUESS_HASH)],
     }),
   ),
   subInvocations: [],
@@ -164,19 +170,17 @@ const preimage = xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
 );
 
 const payload = hash(preimage.toXDR());
+console.log(`  Game ID: ${SAMPLE_GAME_ID}`);
+console.log(`  Guess hash (hex): ${Buffer.from(SAMPLE_GUESS_HASH).toString("hex")}`);
 console.log(`  Network ID (hex): ${Buffer.from(networkId).toString("hex").slice(0, 16)}...`);
 console.log(`  Preimage hash (hex): ${Buffer.from(payload).toString("hex")}`);
 
-// Sign with ed25519
 const ed25519Sig = sessionKeypair.sign(payload);
 console.log(
   `  Ed25519 signature (hex): ${Buffer.from(ed25519Sig).toString("hex").slice(0, 32)}...`,
 );
 
-// Verify locally
 try {
-  // Soroban uses env.crypto().ed25519_verify() which is the standard NaCl verify
-  // Stellar SDK's Keypair.verify does the same thing
   if (sessionKeypair.verify(payload, ed25519Sig)) {
     console.log("  ✅ Local ed25519 verification passes");
   } else {
@@ -189,12 +193,12 @@ try {
 // ── Summary ─────────────────────────────────────────────────────────
 
 console.log("\n=== Summary ===");
-console.log("If all tests pass above, the signing logic is correct.");
-console.log("The (Auth, InvalidAction) error is likely caused by:");
-console.log("  1. Context rule not matching (wrong contract ID or stale localStorage)");
-console.log("  2. Session key created with an old contract address before re-bootstrap");
+console.log("If all tests pass above, the session-key signing logic is correct for commit_guess.");
+console.log("The most likely failure modes are:");
+console.log("  1. Stale localStorage session-key state from a previous contract deploy");
+console.log("  2. Wrong contract ID or verifier address in the active env");
+console.log("  3. A wallet/session key created before the current forward-only flow");
 console.log("");
-console.log("Fix: In browser, open DevTools → Application → Local Storage");
-console.log("  → Delete 'phantom-session-key' entry");
-console.log("  → Click 'Quick Sign' to create a new session key");
-console.log("  → Try Start Game again");
+console.log(
+  "If needed, clear 'phantom-session-key' from browser localStorage and enable Quick Sign again.",
+);

@@ -12,9 +12,11 @@
     "fmt": "oxfmt --write",
     "fmt:check": "oxfmt --check",
     "check": "tsc --noEmit && oxlint && oxfmt --check",
-    "test": "tsc --noEmit && cargo test --manifest-path contracts/phantom_game/Cargo.toml && nargo test --program-dir circuits/phantomcode",
+    "test": "tsc --noEmit && node --experimental-strip-types --test scripts/phantom-guard.test.ts src/lib/wallet/session-key.test.ts && cargo test --manifest-path contracts/phantom_session_policy/Cargo.toml && cargo test --manifest-path contracts/phantom_game/Cargo.toml && nargo test --program-dir circuits/phantomcode",
+    "test:regression": "node --experimental-strip-types --test scripts/phantom-guard.test.ts src/lib/wallet/session-key.test.ts",
     "test:parity": "npx tsx scripts/test-poseidon2-parity.ts && npx tsx scripts/test-codegen-parity.ts",
-    "test:e2e": "node scripts/e2e-smoke.mjs"
+    "test:e2e": "node scripts/e2e-smoke.mjs",
+    "test:e2e:cdp": "node scripts/e2e-cdp-flow.mjs"
   },
   "dependencies": {
     "@aztec/bb.js": "^0.87.0",
