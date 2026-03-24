@@ -27,13 +27,13 @@ pub struct TierConfig {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
     pub admin: Address,
+    /// Address allowed to resolve committed rounds.
+    pub resolver: Address,
     /// SAC token contract address for PHANTOM.
     pub token_id: Address,
     /// UltraHonk verifier contract address.
     pub verifier_id: Address,
-    /// Max single-game payout as basis points of vault (500 = 5%).
-    pub max_exposure_bp: u32,
-    /// Ledgers before abandoned game is refundable (720 = ~1 hour).
+    /// Ledgers since the most recent game activity before refund is allowed.
     pub timeout_ledgers: u32,
     /// Abandonment fee in basis points (500 = 5%). Forfeited portion of wager on abandon.
     pub abandon_fee_bp: u32,
@@ -53,28 +53,30 @@ pub struct Game {
     pub tier: Tier,
     pub wager: i128,
     pub max_guesses: u32,
+    /// Number of fully resolved rounds.
     pub rounds_played: u32,
-    pub created_ledger: u32,
+    /// Ledger of the most recent player or resolver action.
+    pub last_action_ledger: u32,
     pub settled: bool,
+}
+
+/// A committed round waiting for resolver-side entropy generation.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingRound {
+    pub guess_hash: BytesN<32>,
+    pub round_index: u32,
+    pub commit_ledger: u32,
 }
 
 /// Per-round data stored on-chain.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RoundData {
-    /// Poseidon2 hash of 4 guess digits, committed before entropy is revealed.
+    /// Poseidon2 hash of 4 guess digits, committed before entropy is resolved.
     pub guess_hash: BytesN<32>,
-    /// On-chain entropy generated after guess commitment.
+    /// On-chain entropy generated during delayed resolution.
     pub entropy: u64,
-}
-
-/// Vault state.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Vault {
-    pub total_reserves: i128,
-    pub active_exposure: i128,
-    pub games_active: u32,
 }
 
 /// Per-player stats.
@@ -93,9 +95,9 @@ pub struct Stats {
 #[derive(Clone)]
 pub enum DataKey {
     Config,
-    Vault,
     NextGameId,
     Game(u64),
+    PendingRound(u64),
     Round(u64, u32),
     Stats(Address),
 }

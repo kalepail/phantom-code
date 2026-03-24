@@ -9,7 +9,7 @@ mod types;
 use soroban_sdk::{contract, contractclient, contractimpl, token, Address, Bytes, BytesN, Env};
 
 use errors::PhantomError;
-use types::{Config, Game, RoundData, Stats, Tier, TierConfig, Vault};
+use types::{Config, Game, PendingRound, RoundData, Stats, Tier, TierConfig};
 
 /// Look up the tier-specific configuration from the global config.
 fn tier_config(config: &Config, tier: &Tier) -> TierConfig {
@@ -24,7 +24,11 @@ fn tier_config(config: &Config, tier: &Tier) -> TierConfig {
 /// Matches the real ultrahonk_soroban_verifier's verify_proof signature.
 #[contractclient(name = "VerifierClient")]
 pub trait VerifierInterface {
-    fn verify_proof(env: Env, public_inputs: Bytes, proof_bytes: Bytes) -> Result<bool, soroban_sdk::Error>;
+    fn verify_proof(
+        env: Env,
+        public_inputs: Bytes,
+        proof_bytes: Bytes,
+    ) -> Result<bool, soroban_sdk::Error>;
 }
 
 #[contract]
@@ -32,23 +36,10 @@ pub struct PhantomGameContract;
 
 #[contractimpl]
 impl PhantomGameContract {
-    /// Initialize the contract with configuration. Called once after deployment.
-    pub fn initialize(env: Env, config: Config) -> Result<(), PhantomError> {
-        if storage::has_config(&env) {
-            return Err(PhantomError::AlreadyInitialized);
-        }
+    /// Set contract configuration atomically at deployment time.
+    pub fn __constructor(env: Env, config: Config) {
         config.admin.require_auth();
-
         storage::set_config(&env, &config);
-        storage::set_vault(
-            &env,
-            &Vault {
-                total_reserves: 0,
-                active_exposure: 0,
-                games_active: 0,
-            },
-        );
-        Ok(())
     }
 
     /// Start a new game. Burns the wager from the player's balance.
@@ -84,30 +75,24 @@ impl PhantomGameContract {
             wager,
             max_guesses: tier_cfg.max_guesses,
             rounds_played: 0,
-            created_ledger: env.ledger().sequence(),
+            last_action_ledger: env.ledger().sequence(),
             settled: false,
         };
         storage::set_game(&env, game_id, &game);
-
-        // Update vault tracking
-        let mut vault = storage::get_vault(&env);
-        vault.games_active += 1;
-        storage::set_vault(&env, &vault);
 
         events::emit_game_created(&env, game_id, &player, &game.tier, wager);
 
         Ok(game_id)
     }
 
-    /// Submit a guess hash for a round. Returns on-chain entropy.
-    /// Player commits guess_hash = Poseidon2(g0,g1,g2,g3) BEFORE entropy is generated.
-    pub fn submit_guess(
+    /// Commit a guess hash for the next round.
+    /// Resolution must happen in a later ledger via `resolve_round`.
+    pub fn commit_guess(
         env: Env,
         game_id: u64,
         guess_hash: BytesN<32>,
-    ) -> Result<u64, PhantomError> {
-        let mut game = storage::get_game(&env, game_id)
-            .ok_or(PhantomError::GameNotFound)?;
+    ) -> Result<u32, PhantomError> {
+        let mut game = storage::get_game(&env, game_id).ok_or(PhantomError::GameNotFound)?;
 
         if game.settled {
             return Err(PhantomError::GameAlreadySettled);
@@ -117,25 +102,61 @@ impl PhantomGameContract {
             return Err(PhantomError::GameAlreadyComplete);
         }
 
+        if storage::get_pending_round(&env, game_id).is_some() {
+            return Err(PhantomError::RoundPending);
+        }
+
         game.player.require_auth();
 
-        // Generate entropy AFTER guess is committed
-        let entropy: u64 = env.prng().gen();
-
-        // Store round data
-        let round = RoundData {
-            guess_hash,
-            entropy,
-        };
-        storage::set_round(&env, game_id, game.rounds_played, &round);
-
         let round_index = game.rounds_played;
+        let commit_ledger = env.ledger().sequence();
+        let pending = PendingRound {
+            guess_hash,
+            round_index,
+            commit_ledger,
+        };
+        storage::set_pending_round(&env, game_id, &pending);
 
-        // Increment rounds played
-        game.rounds_played += 1;
+        game.last_action_ledger = commit_ledger;
         storage::set_game(&env, game_id, &game);
 
-        events::emit_guess_submitted(&env, game_id, round_index, entropy);
+        events::emit_guess_committed(&env, game_id, round_index, commit_ledger);
+
+        Ok(round_index)
+    }
+
+    /// Resolve a previously committed round in a later ledger.
+    pub fn resolve_round(env: Env, game_id: u64) -> Result<u64, PhantomError> {
+        let mut game = storage::get_game(&env, game_id).ok_or(PhantomError::GameNotFound)?;
+
+        if game.settled {
+            return Err(PhantomError::GameAlreadySettled);
+        }
+
+        let pending =
+            storage::get_pending_round(&env, game_id).ok_or(PhantomError::NoPendingRound)?;
+
+        let config = storage::get_config(&env);
+        config.resolver.require_auth();
+
+        let current_ledger = env.ledger().sequence();
+        if current_ledger <= pending.commit_ledger {
+            return Err(PhantomError::ResolveTooEarly);
+        }
+
+        let entropy: u64 = env.prng().gen();
+        let round = RoundData {
+            guess_hash: pending.guess_hash,
+            entropy,
+        };
+        storage::set_round(&env, game_id, pending.round_index, &round);
+        storage::remove_pending_round(&env, game_id);
+
+        game.rounds_played += 1;
+        game.last_action_ledger = current_ledger;
+        storage::set_game(&env, game_id, &game);
+
+        events::emit_round_resolved(&env, game_id, pending.round_index, entropy);
 
         Ok(entropy)
     }
@@ -153,6 +174,10 @@ impl PhantomGameContract {
 
         if game.settled {
             return Err(PhantomError::GameAlreadySettled);
+        }
+
+        if storage::get_pending_round(&env, game_id).is_some() {
+            return Err(PhantomError::RoundPending);
         }
 
         game.player.require_auth();
@@ -177,8 +202,8 @@ impl PhantomGameContract {
         // Append guess_hashes[0..9] (10 fields)
         for i in 0..10u32 {
             if i < num_rounds {
-                let round = storage::get_round(&env, game_id, i)
-                    .ok_or(PhantomError::GameNotFound)?;
+                let round =
+                    storage::get_round(&env, game_id, i).ok_or(PhantomError::GameNotFound)?;
                 public_inputs.append(&Bytes::from_array(&env, &round.guess_hash.to_array()));
             } else {
                 public_inputs.append(&Bytes::from_array(&env, &zero_field));
@@ -188,8 +213,8 @@ impl PhantomGameContract {
         // Append round_entropies[0..9] (10 fields, u64 as 32-byte big-endian)
         for i in 0..10u32 {
             if i < num_rounds {
-                let round = storage::get_round(&env, game_id, i)
-                    .ok_or(PhantomError::GameNotFound)?;
+                let round =
+                    storage::get_round(&env, game_id, i).ok_or(PhantomError::GameNotFound)?;
                 let mut entropy_bytes = [0u8; 32];
                 entropy_bytes[24..32].copy_from_slice(&round.entropy.to_be_bytes());
                 public_inputs.append(&Bytes::from_array(&env, &entropy_bytes));
@@ -224,15 +249,10 @@ impl PhantomGameContract {
         }
 
         let sac_client = token::StellarAssetClient::new(&env, &config.token_id);
-        let mut vault = storage::get_vault(&env);
 
         let net_profit: i128;
         if won {
-            net_profit = payout::compute_payout(
-                &tier_cfg,
-                game.wager,
-                num_rounds,
-            );
+            net_profit = payout::compute_payout(&tier_cfg, game.wager, num_rounds);
 
             // Mint wager + profit back to player (wager was burned on start)
             sac_client.mint(&game.player, &(game.wager + net_profit));
@@ -240,9 +260,6 @@ impl PhantomGameContract {
             net_profit = 0;
             // Wager was already burned — nothing to do
         }
-
-        vault.games_active -= 1;
-        storage::set_vault(&env, &vault);
 
         // Mark game as settled
         game.settled = true;
@@ -263,7 +280,8 @@ impl PhantomGameContract {
         Ok(())
     }
 
-    /// Refund wager for an abandoned game after timeout.
+    /// Resolve an abandoned game after timeout.
+    /// Unplayed games refund wager minus fee. In-progress games forfeit as a loss.
     pub fn refund_abandoned(env: Env, game_id: u64) -> Result<(), PhantomError> {
         let mut game = storage::get_game(&env, game_id).ok_or(PhantomError::GameNotFound)?;
 
@@ -271,30 +289,39 @@ impl PhantomGameContract {
             return Err(PhantomError::GameAlreadySettled);
         }
 
+        game.player.require_auth();
+
         let config = storage::get_config(&env);
         let current_ledger = env.ledger().sequence();
 
-        if current_ledger - game.created_ledger < config.timeout_ledgers {
+        if current_ledger - game.last_action_ledger < config.timeout_ledgers {
             return Err(PhantomError::TimeoutNotReached);
         }
 
-        // Calculate abandonment fee and refund amount
-        let fee = (game.wager * config.abandon_fee_bp as i128) / 10_000;
-        let refund_amount = game.wager - fee;
-
-        // Mint refund back to player (wager was burned on start)
-        let sac_client = token::StellarAssetClient::new(&env, &config.token_id);
-        sac_client.mint(&game.player, &refund_amount);
-
-        // Update vault tracking
-        let mut vault = storage::get_vault(&env);
-        vault.games_active -= 1;
-        storage::set_vault(&env, &vault);
+        let has_pending_round = storage::get_pending_round(&env, game_id).is_some();
+        if has_pending_round {
+            storage::remove_pending_round(&env, game_id);
+        }
 
         game.settled = true;
+        game.last_action_ledger = current_ledger;
         storage::set_game(&env, game_id, &game);
 
-        events::emit_game_refunded(&env, game_id, &game.player, refund_amount);
+        if game.rounds_played == 0 {
+            let fee = (game.wager * config.abandon_fee_bp as i128) / 10_000;
+            let refund_amount = game.wager - fee;
+
+            // Mint refund back to player (wager was burned on start)
+            let sac_client = token::StellarAssetClient::new(&env, &config.token_id);
+            sac_client.mint(&game.player, &refund_amount);
+            events::emit_game_refunded(&env, game_id, &game.player, refund_amount);
+        } else {
+            let mut stats = storage::get_stats(&env, &game.player);
+            stats.games_played += 1;
+            stats.total_wagered += game.wager;
+            storage::set_stats(&env, &game.player, &stats);
+            events::emit_game_settled(&env, game_id, &game.player, false, 0);
+        }
 
         Ok(())
     }
@@ -322,29 +349,8 @@ impl PhantomGameContract {
         Ok(())
     }
 
-    /// Admin deposits PHANTOM into the vault (initial seed funding).
-    pub fn vault_deposit(env: Env, depositor: Address, amount: i128) -> Result<(), PhantomError> {
-        depositor.require_auth();
-
-        let config = storage::get_config(&env);
-        let token_client = token::Client::new(&env, &config.token_id);
-        token_client.transfer(&depositor, &env.current_contract_address(), &amount);
-
-        let mut vault = storage::get_vault(&env);
-        vault.total_reserves += amount;
-        storage::set_vault(&env, &vault);
-
-        events::emit_vault_deposit(&env, &depositor, amount);
-
-        Ok(())
-    }
-
-    /// Admin-only: update configuration fields after initialization.
-    /// Allows updating verifier_id and other config without redeploying.
+    /// Admin-only: update configuration fields after deployment.
     pub fn update_config(env: Env, config: Config) -> Result<(), PhantomError> {
-        if !storage::has_config(&env) {
-            return Err(PhantomError::NotInitialized);
-        }
         let current = storage::get_config(&env);
         current.admin.require_auth();
 
@@ -362,19 +368,16 @@ impl PhantomGameContract {
         storage::get_round(&env, game_id, round_index).ok_or(PhantomError::GameNotFound)
     }
 
+    pub fn get_pending_round(env: Env, game_id: u64) -> Result<PendingRound, PhantomError> {
+        storage::get_pending_round(&env, game_id).ok_or(PhantomError::NoPendingRound)
+    }
+
     pub fn get_stats(env: Env, player: Address) -> Stats {
         storage::get_stats(&env, &player)
     }
 
-    pub fn get_vault(env: Env) -> Vault {
-        storage::get_vault(&env)
-    }
-
-    pub fn get_config(env: Env) -> Result<Config, PhantomError> {
-        if !storage::has_config(&env) {
-            return Err(PhantomError::NotInitialized);
-        }
-        Ok(storage::get_config(&env))
+    pub fn get_config(env: Env) -> Config {
+        storage::get_config(&env)
     }
 }
 

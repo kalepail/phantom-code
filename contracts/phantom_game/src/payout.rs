@@ -11,11 +11,7 @@ use crate::types::TierConfig;
 /// All multiplier math uses hundredths: 200 = 2x, 500 = 5x, 1000 = 10x.
 /// The result is the net profit (what the player earns on top of their wager return).
 /// Payouts are minted, so no vault cap is needed.
-pub fn compute_payout(
-    tier_config: &TierConfig,
-    wager: i128,
-    rounds_used: u32,
-) -> i128 {
+pub fn compute_payout(tier_config: &TierConfig, wager: i128, rounds_used: u32) -> i128 {
     let scale: i128 = 100;
 
     // Base multiplier (e.g. 200 = 2x, 500 = 5x, 1000 = 10x)
@@ -36,26 +32,6 @@ pub fn compute_payout(
     final_payout - wager
 }
 
-/// Compute the maximum potential payout for exposure tracking.
-/// Uses the best-case scenario: 1 round used (maximum speed bonus).
-pub fn max_potential_payout(tier_config: &TierConfig, wager: i128) -> i128 {
-    let scale: i128 = 100;
-    let base_mult = tier_config.base_multiplier as i128;
-
-    // basePayout at best case
-    let base_payout = (wager * base_mult) / scale;
-
-    // Best bonus: 10% * (max - 1) unused guesses
-    let max_r = tier_config.max_guesses as i128;
-    let bonus_pct = 10 * (max_r - 1);
-
-    // finalPayout = basePayout * (100 + bonus_pct) / 100
-    let final_payout = (base_payout * (scale + bonus_pct)) / scale;
-
-    // netProfit = finalPayout - wager
-    final_payout - wager
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,18 +40,18 @@ mod tests {
     fn novice_config() -> TierConfig {
         TierConfig {
             max_guesses: 10,
-            min_wager: 100_000_000,   // 10 PHANTOM (7 decimals)
-            max_wager: 100_000_000,   // 10 PHANTOM
-            base_multiplier: 200,     // 2x
+            min_wager: 100_000_000, // 10 PHANTOM (7 decimals)
+            max_wager: 100_000_000, // 10 PHANTOM
+            base_multiplier: 200,   // 2x
         }
     }
 
     fn standard_config() -> TierConfig {
         TierConfig {
             max_guesses: 7,
-            min_wager: 500_000_000,   // 50 PHANTOM
-            max_wager: 500_000_000,   // 50 PHANTOM
-            base_multiplier: 500,     // 5x
+            min_wager: 500_000_000, // 50 PHANTOM
+            max_wager: 500_000_000, // 50 PHANTOM
+            base_multiplier: 500,   // 5x
         }
     }
 
@@ -170,17 +146,5 @@ mod tests {
         // netProfit = 4_000_000_000 - 500_000_000 = 3_500_000_000
         let payout = compute_payout(&tier, 500_000_000, 1);
         assert_eq!(payout, 3_500_000_000);
-    }
-
-    #[test]
-    fn test_max_potential_payout_expert() {
-        let tier = expert_config();
-        // Best case: 1 round
-        // basePayout = 2_000_000_000 * 1000 / 100 = 20_000_000_000
-        // bonus_pct = 10 * (5-1) = 40
-        // finalPayout = 20_000_000_000 * 140 / 100 = 28_000_000_000
-        // netProfit = 28_000_000_000 - 2_000_000_000 = 26_000_000_000
-        let max_p = max_potential_payout(&tier, 2_000_000_000);
-        assert_eq!(max_p, 26_000_000_000);
     }
 }
