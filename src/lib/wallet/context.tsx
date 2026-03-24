@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
 import {
   initWalletKit,
+  setWalletSigningContract,
   tryRestore,
   createWallet as createWalletSdk,
   connectWallet as connectWalletSdk,
@@ -12,6 +13,7 @@ import {
 import { useConfig } from "@/hooks/useConfig";
 import { useSessionKey, type SessionKeyStatus } from "@/hooks/useSessionKey";
 import { clearSessionKey } from "./session-key";
+import { canUseSessionKeyForInvocation, decodePhantomTx } from "@/lib/stellar/phantom-guard";
 
 interface WalletContextType {
   state: WalletState;
@@ -53,6 +55,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         accountWasmHash: config.accountWasmHash,
         webauthnVerifierAddress: config.webauthnVerifierAddress,
         relayerUrl: config.channelsBaseUrl,
+        phantomContractId: config.phantomContractId ?? undefined,
         rpName: "PhantomCode",
       });
       setInitialized(true);
@@ -69,6 +72,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       console.warn("Wallet initialization failed:", msg);
     }
   }, [config, initialized]);
+
+  useEffect(() => {
+    setWalletSigningContract(config?.phantomContractId ?? null);
+  }, [config?.phantomContractId]);
 
   const create = useCallback(async () => {
     setLoading(true);
@@ -116,8 +123,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const signTx = useCallback(
     async (txXdr: string): Promise<SignedWalletTx> => {
-      // Try session key first (no popup)
-      if (sessionKey.status === "active") {
+      const sessionEligible =
+        sessionKey.status === "active" &&
+        !!config?.networkPassphrase &&
+        !!config?.phantomContractId &&
+        canUseSessionKeyForInvocation(
+          decodePhantomTx(txXdr, config.networkPassphrase),
+          config.phantomContractId,
+        );
+
+      // Session keys are scoped to the Phantom contract plus the downstream
+      // SAC/verifier contracts needed by player-authorized game flows.
+      if (sessionEligible) {
         try {
           return await sessionKey.signTx(txXdr);
         } catch (e) {
@@ -148,7 +165,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [sessionKey],
+    [config?.networkPassphrase, config?.phantomContractId, sessionKey],
   );
 
   return (

@@ -9,7 +9,8 @@ import type { TierKey, TierConfig, FeedbackResult, GuessResult, PayoutInfo } fro
 /**
  * PhantomCode v3 -- Per-Round On-Chain Entropy Engine
  *
- * Each round follows: commit guess hash → receive entropy → derive code → compute feedback.
+ * Each round follows: commit guess hash → wait for resolver-owned round entropy →
+ * derive code → compute feedback.
  * No seeds. Code literally cannot exist before the player commits their guess.
  * ZK proof covers ALL rounds at settlement.
  */
@@ -127,8 +128,7 @@ export class PhantomCodeEngine {
   }
 
   /**
-   * Process a round after receiving on-chain entropy.
-   * Called AFTER the submit_guess transaction confirms and returns entropy.
+   * Process a round after the resolver transaction confirms and returns entropy.
    *
    * 1. Derives code from entropy + current constraints
    * 2. Computes feedback
@@ -212,7 +212,7 @@ export class PhantomCodeEngine {
         `GGGG  CRACKED in ${this._currentRound}/${this.maxRounds}! +${info.netProfit} PHANTOM`,
       );
     } else {
-      lines.push(`Vault held -- ${this._currentRound}/${this.maxRounds} rounds`);
+      lines.push(`Code held -- ${this._currentRound}/${this.maxRounds} rounds`);
     }
     return lines.join("\n");
   }

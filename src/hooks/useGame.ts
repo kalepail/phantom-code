@@ -20,6 +20,10 @@ export interface GameState {
   guessHashes?: Uint8Array[];
   /** Round entropies for proof generation */
   roundEntropies?: bigint[];
+  /** Locally tracked guess waiting for resolver entropy */
+  pendingGuess?: number[] | null;
+  /** Pending on-chain round index */
+  pendingRoundIndex?: number | null;
 }
 
 /** Build GameState snapshot from the current engine */
@@ -68,8 +72,36 @@ export function useGame() {
     const result = engine.processRound(guess, entropy);
     if (!result) return null;
 
-    setGameState((prev) => engineToState(engine, { onChainGameId: prev?.onChainGameId }));
+    setGameState((prev) =>
+      engineToState(engine, {
+        onChainGameId: prev?.onChainGameId,
+        pendingGuess: null,
+        pendingRoundIndex: null,
+      }),
+    );
     return result;
+  }, []);
+
+  const setPendingRound = useCallback((guess: number[], roundIndex: number) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pendingGuess: [...guess],
+        pendingRoundIndex: roundIndex,
+      };
+    });
+  }, []);
+
+  const clearPendingRound = useCallback(() => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pendingGuess: null,
+        pendingRoundIndex: null,
+      };
+    });
   }, []);
 
   const getPayoutInfo = useCallback((): PayoutInfo | null => {
@@ -102,6 +134,8 @@ export function useGame() {
     initEngine,
     computeGuessHash,
     processRound,
+    setPendingRound,
+    clearPendingRound,
     getPayoutInfo,
     getShareCard,
     giveUp,

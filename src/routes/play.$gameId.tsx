@@ -5,7 +5,7 @@ import GameBoard from "@/components/game/GameBoard";
 
 export default function PlayPage() {
   const navigate = useNavigate();
-  const { gameState, submitGuessOnChain, processRound, giveUp } = useGameContext();
+  const { gameState, commitGuess, resolveCommittedGuess, processRound, giveUp } = useGameContext();
 
   // Redirect to lobby if no active game
   useEffect(() => {
@@ -25,7 +25,8 @@ export default function PlayPage() {
   return (
     <GameBoard
       gameState={gameState}
-      onSubmitGuessOnChain={submitGuessOnChain}
+      onCommitGuess={commitGuess}
+      onResolveCommittedGuess={resolveCommittedGuess}
       onProcessRound={processRound}
       onGiveUp={giveUp}
     />

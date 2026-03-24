@@ -47,7 +47,17 @@ export default function ResultsPage() {
       won: gameState.won,
       tierMaxGuesses: tierConfig.maxRounds,
     };
-  }, [gameState?.gameOver, gameState?.onChainGameId, gameState?.guessHashes, gameState?.roundEntropies, gameState?.guesses, gameState?.feedbackHistory, gameState?.currentRound, gameState?.won, gameState?.tier]);
+  }, [
+    gameState?.gameOver,
+    gameState?.onChainGameId,
+    gameState?.guessHashes,
+    gameState?.roundEntropies,
+    gameState?.guesses,
+    gameState?.feedbackHistory,
+    gameState?.currentRound,
+    gameState?.won,
+    gameState?.tier,
+  ]);
 
   // Auto-trigger settlement when wallet is connected and proof inputs are ready
   useEffect(() => {

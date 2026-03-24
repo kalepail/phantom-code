@@ -1,5 +1,6 @@
 import { SmartAccountKit, IndexedDBStorage, MemoryStorage } from "smart-account-kit";
 import { TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { assertAllowedPhantomInvocation, decodePhantomTx } from "@/lib/stellar/phantom-guard";
 
 export interface WalletConfig {
   rpcUrl: string;
@@ -7,6 +8,7 @@ export interface WalletConfig {
   accountWasmHash: string;
   webauthnVerifierAddress: string;
   relayerUrl: string;
+  phantomContractId?: string;
   rpId?: string;
   rpName?: string;
 }
@@ -22,6 +24,8 @@ export interface SignedWalletTx {
   auth: string[];
 }
 
+let phantomContractIdForSigning: string | null = null;
+
 let kitInstance: SmartAccountKit | null = null;
 
 function createStorage() {
@@ -34,6 +38,7 @@ function createStorage() {
 
 export function initWalletKit(config: WalletConfig): SmartAccountKit {
   if (kitInstance) return kitInstance;
+  phantomContractIdForSigning = config.phantomContractId ?? null;
 
   const runtimeRpId = typeof window !== "undefined" ? window.location.hostname : undefined;
 
@@ -49,6 +54,10 @@ export function initWalletKit(config: WalletConfig): SmartAccountKit {
   });
 
   return kitInstance;
+}
+
+export function setWalletSigningContract(contractId: string | null): void {
+  phantomContractIdForSigning = contractId;
 }
 
 export function getKit(): SmartAccountKit | null {
@@ -123,6 +132,12 @@ export async function disconnectWallet(): Promise<void> {
 export async function signTx(txXdr: string): Promise<SignedWalletTx> {
   const kit = getKit();
   if (!kit) throw new Error("Wallet not connected");
+  if (!phantomContractIdForSigning) {
+    throw new Error("Phantom signing contract is not configured");
+  }
+
+  const decoded = decodePhantomTx(txXdr, kit.networkPassphrase);
+  assertAllowedPhantomInvocation(decoded, phantomContractIdForSigning);
 
   const parsed = TransactionBuilder.fromXDR(txXdr, kit.networkPassphrase);
   if (!("operations" in parsed)) {

@@ -1,30 +1,67 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { Clock3, LockKeyhole, Sparkles, Waves, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { GuessResult } from "@/lib/game";
 import { useAudio } from "@/hooks/useAudio";
 import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
+import type { GameState } from "@/hooks/useGame";
+import type {
+  GuessCommitResult,
+  GuessResolveProgress,
+  GuessResolveResult,
+} from "@/lib/game-context";
 import GuessRow from "./GuessRow";
 import DigitSlot from "./DigitSlot";
 import NumberPad from "./NumberPad";
 import LockStrip from "./LockStrip";
 import CommitAnimation from "./CommitAnimation";
-import type { GameState } from "@/hooks/useGame";
 
-type CommitPhase = "idle" | "committing" | "revealing";
+type RoundFlowStage =
+  | "idle"
+  | "signingCommit"
+  | "commitSubmitted"
+  | "waitingLedger"
+  | "resolving"
+  | "entropySealed"
+  | "revealing";
+
+interface PendingRoundState {
+  guess: number[];
+  commitTxHash?: string;
+  resolveTxHash?: string;
+}
 
 interface GameBoardProps {
   gameState: GameState;
-  onSubmitGuessOnChain: (guess: number[]) => Promise<bigint>;
+  onCommitGuess: (guess: number[]) => Promise<GuessCommitResult>;
+  onResolveCommittedGuess: (
+    onProgress?: (progress: GuessResolveProgress) => void,
+  ) => Promise<GuessResolveResult>;
   onProcessRound: (guess: number[], entropy: bigint) => GuessResult | null;
   onGiveUp: () => void;
 }
 
+const STAGE_LABELS: Record<Exclude<RoundFlowStage, "idle">, string> = {
+  signingCommit: "Authorizing commit",
+  commitSubmitted: "Commit submitted",
+  waitingLedger: "Waiting next ledger",
+  resolving: "Resolving",
+  entropySealed: "Entropy sealed",
+  revealing: "Reveal in progress",
+};
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
 export default function GameBoard({
   gameState,
-  onSubmitGuessOnChain,
+  onCommitGuess,
+  onResolveCommittedGuess,
   onProcessRound,
   onGiveUp,
 }: GameBoardProps) {
@@ -32,15 +69,22 @@ export default function GameBoard({
   const { playSFX } = useAudio();
   const { showToast } = useToast();
   const boardRef = useRef<HTMLDivElement>(null);
+  const flowRunRef = useRef(0);
 
   const [currentInput, setCurrentInput] = useState<(number | null)[]>([null, null, null, null]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [shaking, setShaking] = useState(false);
-  const [commitPhase, setCommitPhase] = useState<CommitPhase>("idle");
-  const [txConfirmed, setTxConfirmed] = useState(false);
+  const [flowStage, setFlowStage] = useState<RoundFlowStage>("idle");
+  const [pendingRound, setPendingRound] = useState<PendingRoundState | null>(null);
   const [revealingIndex, setRevealingIndex] = useState<number | null>(null);
 
-  const isBusy = commitPhase !== "idle";
+  const isBusy = flowStage !== "idle";
+
+  const resetFlow = useCallback(() => {
+    setFlowStage("idle");
+    setPendingRound(null);
+    setRevealingIndex(null);
+  }, []);
 
   // Reset input when round changes, preserving locked positions
   useEffect(() => {
@@ -52,7 +96,6 @@ export default function GameBoard({
     }
     setCurrentInput(newInput);
 
-    // Find first unlocked slot
     let firstUnlocked = -1;
     for (let i = 0; i < 4; i++) {
       if (!gameState.lockedPositions[i]) {
@@ -63,7 +106,7 @@ export default function GameBoard({
     setActiveSlot(firstUnlocked >= 0 ? firstUnlocked : 0);
   }, [gameState.currentRound, gameState.lockedPositions, gameState.phantomCode]);
 
-  // Scroll board to bottom when new rows are added
+  // Scroll board to bottom when new rows or a pending row are added
   useEffect(() => {
     if (boardRef.current) {
       requestAnimationFrame(() => {
@@ -71,7 +114,13 @@ export default function GameBoard({
         if (el) el.scrollTop = el.scrollHeight;
       });
     }
-  }, [gameState.guesses.length]);
+  }, [gameState.guesses.length, pendingRound]);
+
+  useEffect(() => {
+    return () => {
+      flowRunRef.current += 1;
+    };
+  }, []);
 
   const handleDigitInput = useCallback(
     (digit: number) => {
@@ -87,7 +136,6 @@ export default function GameBoard({
         return next;
       });
 
-      // Auto-advance to next empty unlocked slot
       let next = -1;
       for (let i = activeSlot + 1; i < 4; i++) {
         if (!gameState.lockedPositions[i] && currentInput[i] === null) {
@@ -140,38 +188,23 @@ export default function GameBoard({
         }
       }
     }
-  }, [
-    activeSlot,
-    currentInput,
-    gameState.gameOver,
-    gameState.lockedPositions,
-    isBusy,
-    playSFX,
-  ]);
+  }, [activeSlot, currentInput, gameState.gameOver, gameState.lockedPositions, isBusy, playSFX]);
 
   const handleSubmitResult = useCallback(
     (result: GuessResult) => {
-      // Enter reveal phase — feedback pegs animate in one by one
-      setCommitPhase("revealing");
-      setRevealingIndex(gameState.guesses.length); // the newly added row index
+      setFlowStage("revealing");
+      setRevealingIndex(gameState.guesses.length);
 
-      // Play seal sound mid-stagger while pegs are revealing
       if (result.feedback.sealCount > 0) {
-        setTimeout(() => playSFX("seal"), 600);
+        window.setTimeout(() => playSFX("seal"), 600);
       }
 
-      // Wait for all peg-reveal animations to finish:
-      // last peg at 450ms delay + 400ms = 850ms,
-      // summary at 600ms delay + 400ms = 1000ms, + 50ms buffer
-      setTimeout(() => {
-        setCommitPhase("idle");
-        setRevealingIndex(null);
-        setTxConfirmed(false);
+      window.setTimeout(() => {
+        resetFlow();
       }, 1050);
 
       if (result.gameOver) {
-        // Pause after reveal completes before navigating (1050 + 600 = 1650)
-        setTimeout(() => {
+        window.setTimeout(() => {
           playSFX(result.won ? "win" : "lose");
           navigate({
             to: "/results/$gameId",
@@ -180,78 +213,114 @@ export default function GameBoard({
         }, 1650);
       }
     },
-    [gameState.gameId, gameState.guesses.length, navigate, playSFX],
+    [gameState.gameId, gameState.guesses.length, navigate, playSFX, resetFlow],
   );
 
   const handleSubmit = useCallback(async () => {
-    if (gameState.gameOver || commitPhase !== "idle") return;
+    if (gameState.gameOver || flowStage !== "idle") return;
 
-    const allFilled = currentInput.every((v) => v !== null);
+    const allFilled = currentInput.every((value) => value !== null);
     if (!allFilled) {
       playSFX("error");
       setShaking(true);
-      setTimeout(() => setShaking(false), 300);
+      window.setTimeout(() => setShaking(false), 300);
       showToast("Fill all positions");
       return;
     }
 
+    const guess = [...(currentInput as number[])];
+    const runId = flowRunRef.current + 1;
+    flowRunRef.current = runId;
+
     playSFX("submit");
-    const guess = currentInput as number[];
+    setPendingRound({ guess });
+    setFlowStage("signingCommit");
 
-    // Enter commit phase — animation runs while TX processes
-    setCommitPhase("committing");
-    setTxConfirmed(false);
     try {
-      const entropy = await onSubmitGuessOnChain(guess);
-      setTxConfirmed(true);
+      const commitResult = await onCommitGuess(guess);
+      if (flowRunRef.current !== runId) return;
 
-      // Brief pause after TX confirms so the animation feels intentional
-      setTimeout(() => {
-        // Process round and start reveal in the same synchronous block
-        // so React batches both updates into a single render —
-        // the new row appears already in its reveal animation state.
-        const result = onProcessRound(guess, entropy);
-        if (result) {
-          handleSubmitResult(result);
-        } else {
-          setCommitPhase("idle");
-          setTxConfirmed(false);
+      setPendingRound((prev) =>
+        prev
+          ? {
+              ...prev,
+              commitTxHash: commitResult.txHash,
+            }
+          : prev,
+      );
+      setFlowStage("commitSubmitted");
+
+      await wait(700);
+      if (flowRunRef.current !== runId) return;
+
+      const resolveResult = await onResolveCommittedGuess((progress) => {
+        if (flowRunRef.current !== runId) return;
+        if (progress.phase === "waiting_ledger") {
+          setFlowStage("waitingLedger");
+          return;
         }
-      }, 300);
+        setFlowStage("resolving");
+      });
+      if (flowRunRef.current !== runId) return;
+
+      setPendingRound((prev) =>
+        prev
+          ? {
+              ...prev,
+              resolveTxHash: resolveResult.txHash,
+            }
+          : prev,
+      );
+      setFlowStage("entropySealed");
+      await wait(900);
+      if (flowRunRef.current !== runId) return;
+
+      setPendingRound(null);
+      const result = onProcessRound(guess, resolveResult.entropy);
+      if (result) {
+        handleSubmitResult(result);
+        return;
+      }
+
+      resetFlow();
+      showToast("Reveal could not be completed", { variant: "error" });
     } catch (err) {
-      setCommitPhase("idle");
-      setTxConfirmed(false);
-      const msg = err instanceof Error ? err.message : "Transaction failed";
-      showToast(msg, { variant: "error" });
+      if (flowRunRef.current !== runId) return;
+
+      resetFlow();
+      const message = err instanceof Error ? err.message : "Round submission failed";
+      showToast(message, { variant: "error" });
     }
   }, [
     currentInput,
     gameState.gameOver,
-    commitPhase,
-    onSubmitGuessOnChain,
+    flowStage,
+    onCommitGuess,
+    onResolveCommittedGuess,
     onProcessRound,
     handleSubmitResult,
     playSFX,
+    resetFlow,
     showToast,
   ]);
 
   const handleGiveUp = useCallback(() => {
-    if (commitPhase !== "idle") return;
+    if (flowStage !== "idle") return;
+    flowRunRef.current += 1;
     playSFX("lose");
     onGiveUp();
     navigate({
       to: "/results/$gameId",
       params: { gameId: gameState.gameId },
     });
-  }, [gameState.gameId, commitPhase, onGiveUp, navigate, playSFX]);
+  }, [gameState.gameId, flowStage, onGiveUp, navigate, playSFX]);
 
-  // Keyboard input — blocked during commit and reveal phases
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (gameState.gameOver || isBusy) return;
 
       if (e.key >= "0" && e.key <= "9") {
-        handleDigitInput(parseInt(e.key, 10));
+        handleDigitInput(Number.parseInt(e.key, 10));
         e.preventDefault();
       } else if (e.key === "Backspace" || e.key === "Delete") {
         handleDelete();
@@ -294,18 +363,40 @@ export default function GameBoard({
   ]);
 
   const displayRound = gameState.gameOver ? gameState.currentRound : gameState.currentRound + 1;
-
-  const allFilled = currentInput.every((v) => v !== null);
+  const allFilled = currentInput.every((value) => value !== null);
+  const statusLabel = flowStage === "idle" ? "Ready" : STAGE_LABELS[flowStage];
+  const commitStage: Exclude<RoundFlowStage, "idle" | "revealing"> =
+    flowStage === "idle"
+      ? "signingCommit"
+      : flowStage === "revealing"
+        ? "entropySealed"
+        : flowStage;
+  const pendingRoundNumber =
+    gameState.pendingRoundIndex != null
+      ? gameState.pendingRoundIndex + 1
+      : gameState.guesses.length + 1;
 
   return (
     <div className="flex flex-col h-[100dvh] overflow-hidden">
-      {/* Game header */}
       <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
-        <div className="flex items-center">
+        <div className="flex items-center gap-2">
           <span className="font-mono text-sm font-semibold text-foreground">
             Round <span>{displayRound}</span>
             <span className="text-faint font-normal">/{gameState.maxRounds}</span>
           </span>
+          {!gameState.gameOver && (
+            <div
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em]",
+                isBusy
+                  ? "border-primary/35 bg-primary-dim text-primary"
+                  : "border-border bg-surface text-muted",
+              )}
+            >
+              {isBusy ? <Clock3 size={12} /> : <Sparkles size={12} />}
+              {statusLabel}
+            </div>
+          )}
         </div>
         <div className="flex items-center">
           <Badge variant={gameState.sealedCount > 0 ? "seal" : "default"}>
@@ -316,7 +407,7 @@ export default function GameBoard({
           <button
             type="button"
             onClick={handleGiveUp}
-            disabled={commitPhase !== "idle"}
+            disabled={flowStage !== "idle"}
             className="w-10 h-10 flex items-center justify-center rounded-full bg-surface border border-border text-muted hover:border-danger hover:text-danger hover:bg-danger-dim transition-all disabled:opacity-50"
             title="Give Up"
           >
@@ -325,45 +416,66 @@ export default function GameBoard({
         </div>
       </div>
 
-      {/* Lock strip */}
       <LockStrip lockedPositions={gameState.lockedPositions} />
 
-      {/* Board */}
       <div
         ref={boardRef}
-        className="flex-1 overflow-y-auto px-4 py-2 flex flex-col gap-2 [-webkit-overflow-scrolling:touch]"
+        className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2 [-webkit-overflow-scrolling:touch]"
       >
-        {gameState.guesses.map((guess, i) => (
+        {gameState.guesses.map((guess, index) => (
           <GuessRow
-            key={i}
+            key={index}
             guess={guess}
-            feedback={gameState.feedbackHistory[i]}
-            roundNum={i + 1}
-            revealing={revealingIndex === i}
+            feedback={gameState.feedbackHistory[index]}
+            roundNum={index + 1}
+            revealing={revealingIndex === index}
           />
         ))}
+
+        {pendingRound && flowStage !== "revealing" && (
+          <PendingGuessRow
+            guess={pendingRound.guess}
+            roundNum={pendingRoundNumber}
+            stage={commitStage}
+          />
+        )}
       </div>
 
-      {/* Commit animation — phased dramatic wait */}
-      {commitPhase === "committing" && <CommitAnimation confirmed={txConfirmed} />}
+      {isBusy && flowStage !== "revealing" && (
+        <CommitAnimation
+          stage={commitStage}
+          round={displayRound}
+          commitTxHash={pendingRound?.commitTxHash}
+          resolveTxHash={pendingRound?.resolveTxHash}
+        />
+      )}
 
-      {/* Input area */}
       {!gameState.gameOver && (
         <>
           <div
             className={cn("px-4 py-3 border-t border-border shrink-0", shaking && "animate-shake")}
           >
+            <div className="mb-3 flex items-center justify-between rounded-[12px] border border-border/80 bg-surface px-3 py-2">
+              <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-muted">
+                <Waves size={14} className={cn(isBusy && "animate-stage-beacon text-primary")} />
+                Commit then resolve
+              </div>
+              <span className="font-mono text-[11px] text-faint">
+                ~10s commit + ledger wait + ~10s resolve
+              </span>
+            </div>
+
             <div className="flex justify-center gap-3">
-              {currentInput.map((val, i) => (
+              {currentInput.map((value, index) => (
                 <DigitSlot
-                  key={i}
-                  value={val}
-                  isActive={i === activeSlot && !gameState.lockedPositions[i] && !isBusy}
-                  isLocked={gameState.lockedPositions[i]}
+                  key={index}
+                  value={value}
+                  isActive={index === activeSlot && !gameState.lockedPositions[index] && !isBusy}
+                  isLocked={gameState.lockedPositions[index]}
                   onClick={() => {
-                    if (!gameState.lockedPositions[i] && !isBusy) {
+                    if (!gameState.lockedPositions[index] && !isBusy) {
                       playSFX("tap");
-                      setActiveSlot(i);
+                      setActiveSlot(index);
                     }
                   }}
                 />
@@ -375,10 +487,57 @@ export default function GameBoard({
             onDigit={handleDigitInput}
             onDelete={handleDelete}
             onSubmit={handleSubmit}
-            canSubmit={allFilled && commitPhase === "idle"}
+            canSubmit={allFilled && flowStage === "idle"}
           />
         </>
       )}
+    </div>
+  );
+}
+
+function PendingGuessRow({
+  guess,
+  roundNum,
+  stage,
+}: {
+  guess: number[];
+  roundNum: number;
+  stage: Exclude<RoundFlowStage, "idle" | "revealing">;
+}) {
+  const stageText =
+    stage === "signingCommit"
+      ? "Awaiting commit confirmation"
+      : stage === "commitSubmitted"
+        ? "Commit sealed on-chain"
+        : stage === "waitingLedger"
+          ? "Waiting for the next ledger to unlock entropy"
+          : stage === "resolving"
+            ? "Resolve in flight"
+            : "Entropy sealed, preparing reveal";
+
+  return (
+    <div className="relative overflow-hidden rounded-[14px] border border-primary/20 bg-[linear-gradient(135deg,rgba(74,240,192,0.08),rgba(255,255,255,0.02))] p-3 animate-row-enter">
+      <div className="pointer-events-none absolute inset-0 animate-stage-sweep bg-[linear-gradient(90deg,transparent,rgba(74,240,192,0.08),transparent)]" />
+      <div className="relative flex items-center gap-2">
+        <span className="w-5 shrink-0 text-center font-mono text-xs text-faint">{roundNum}</span>
+        <div className="flex flex-1 justify-center gap-1">
+          {guess.map((digit, index) => (
+            <div
+              key={`${digit}-${index}`}
+              className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-primary/20 bg-background/70 font-mono text-lg font-bold text-primary/90 shadow-[0_0_18px_rgba(74,240,192,0.07)]"
+            >
+              {digit}
+            </div>
+          ))}
+        </div>
+        <div className="ml-1 shrink-0 text-right">
+          <div className="inline-flex items-center gap-1 rounded-full border border-primary/15 bg-background/60 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
+            <LockKeyhole size={10} />
+            Pending
+          </div>
+        </div>
+      </div>
+      <div className="relative mt-2 pl-7 text-[11px] text-muted">{stageText}</div>
     </div>
   );
 }

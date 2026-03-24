@@ -5,6 +5,8 @@ export interface AppConfig {
   networkPassphrase: string;
   phantomContractId: string | null;
   phantomSacId: string | null;
+  verifierContractId: string | null;
+  sessionPolicyContractId: string | null;
   channelsBaseUrl: string;
   accountWasmHash: string;
   webauthnVerifierAddress: string;

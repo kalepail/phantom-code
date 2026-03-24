@@ -76,6 +76,28 @@ export async function submitRelay(signedTx: SignedWalletTx): Promise<RelayRespon
   });
 }
 
+export async function requestResolveRound(gameId: bigint): Promise<RelayResponse> {
+  return withRetry(async () => {
+    const res = await fetch("/api/resolve-round", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        gameId: gameId.toString(),
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      const msg = data.error || data.message || `Resolver relay failed: ${res.status}`;
+      if (res.status >= 500) throw new RetryableError(msg);
+      throw new Error(msg);
+    }
+
+    return data as RelayResponse;
+  });
+}
+
 /** Parse the return value from a confirmed Soroban transaction */
 export async function getTxReturnValue(
   config: AppConfig,
@@ -109,8 +131,14 @@ export function parseStartGameResult(returnValue: StellarSdk.xdr.ScVal): { gameI
   return { gameId: BigInt(native) };
 }
 
-/** Parse submit_guess return value: entropy: u64 */
-export function parseSubmitGuessResult(returnValue: StellarSdk.xdr.ScVal): { entropy: bigint } {
+/** Parse commit_guess return value: round_index: u32 */
+export function parseCommitGuessResult(returnValue: StellarSdk.xdr.ScVal): { roundIndex: number } {
+  const native = StellarSdk.scValToNative(returnValue);
+  return { roundIndex: Number(native) };
+}
+
+/** Parse resolve_round return value: entropy: u64 */
+export function parseResolveRoundResult(returnValue: StellarSdk.xdr.ScVal): { entropy: bigint } {
   const native = StellarSdk.scValToNative(returnValue);
   return { entropy: BigInt(native) };
 }

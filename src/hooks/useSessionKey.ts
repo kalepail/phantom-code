@@ -4,8 +4,8 @@
  * Provides status tracking, enable/disable/refresh controls,
  * and a signTx function that signs silently with the session key.
  *
- * On re-enable: swaps the signer on the existing context rule
- * instead of creating a new rule (avoids orphaned rules on-chain).
+ * On re-enable: swaps the signer on the existing scoped context rules
+ * instead of creating new ones when the scope still matches.
  *
  * On config change (redeployed contract): auto-detects stale
  * localStorage and resets to "none".
@@ -22,10 +22,11 @@ import {
   generateSessionKeypair,
   createSessionKeyRule,
   swapSessionKeySigner,
-  refreshSessionKeyRule,
-  removeSessionKeyRule,
+  refreshSessionKeyRules,
+  removeSessionKeyRules,
   signTxWithSessionKey,
   fetchCurrentLedger,
+  type SessionPolicyParams,
   type SessionKeyData,
 } from "@/lib/wallet/session-key";
 import type { SignedWalletTx } from "@/lib/wallet/smart-account";
@@ -61,8 +62,18 @@ export function useSessionKey(): UseSessionKeyReturn {
     // Auto-clear if contract or verifier changed (redeployed)
     if (
       config?.phantomContractId &&
+      config?.phantomSacId &&
+      config?.verifierContractId &&
+      config?.sessionPolicyContractId &&
       config?.ed25519VerifierAddress &&
-      isSessionKeyStale(stored, config.phantomContractId, config.ed25519VerifierAddress)
+      isSessionKeyStale(
+        stored,
+        config.phantomContractId,
+        config.phantomSacId,
+        config.verifierContractId,
+        config.sessionPolicyContractId,
+        config.ed25519VerifierAddress,
+      )
     ) {
       clearSessionKey();
       return;
@@ -70,7 +81,13 @@ export function useSessionKey(): UseSessionKeyReturn {
 
     setSessionData(stored);
     setStatus("loading");
-  }, [config?.phantomContractId, config?.ed25519VerifierAddress]);
+  }, [
+    config?.phantomContractId,
+    config?.phantomSacId,
+    config?.verifierContractId,
+    config?.sessionPolicyContractId,
+    config?.ed25519VerifierAddress,
+  ]);
 
   // Poll current ledger to detect expiry
   useEffect(() => {
@@ -107,8 +124,14 @@ export function useSessionKey(): UseSessionKeyReturn {
   }, [config?.rpcUrl, sessionData]);
 
   const enable = useCallback(async () => {
-    if (!config?.ed25519VerifierAddress || !config?.phantomContractId) {
-      throw new Error("ed25519 verifier not configured");
+    if (
+      !config?.ed25519VerifierAddress ||
+      !config?.phantomContractId ||
+      !config?.phantomSacId ||
+      !config?.verifierContractId ||
+      !config?.sessionPolicyContractId
+    ) {
+      throw new Error("Session key scope is not fully configured");
     }
 
     setStatus("loading");
@@ -117,6 +140,11 @@ export function useSessionKey(): UseSessionKeyReturn {
       currentLedgerRef.current = currentLedger;
 
       const { secretKey, publicKey, rawPublicKey, keypair } = generateSessionKeypair();
+      const policyParams: SessionPolicyParams = {
+        phantom_contract: config.phantomContractId,
+        token_contract: config.phantomSacId,
+        verifier_contract: config.verifierContractId,
+      };
 
       const existing = sessionData ?? loadSessionKey();
 
@@ -125,10 +153,15 @@ export function useSessionKey(): UseSessionKeyReturn {
 
       if (
         existing &&
-        existing.contextRuleId > 0 &&
-        !isSessionKeyStale(existing, config.phantomContractId, config.ed25519VerifierAddress)
+        !isSessionKeyStale(
+          existing,
+          config.phantomContractId,
+          config.phantomSacId,
+          config.verifierContractId,
+          config.sessionPolicyContractId,
+          config.ed25519VerifierAddress,
+        )
       ) {
-        // Reuse existing rule — swap the signer (one passkey popup)
         await swapSessionKeySigner(
           existing.contextRuleId,
           config.ed25519VerifierAddress,
@@ -137,12 +170,12 @@ export function useSessionKey(): UseSessionKeyReturn {
         );
         contextRuleId = existing.contextRuleId;
 
-        // Refresh expiration while we're at it
-        const refreshed = await refreshSessionKeyRule(contextRuleId, currentLedger);
+        const refreshed = await refreshSessionKeyRules(contextRuleId, currentLedger);
         expiryLedger = refreshed.expiryLedger;
       } else {
-        // No usable rule — create fresh (one passkey popup)
         const created = await createSessionKeyRule(
+          config.sessionPolicyContractId,
+          policyParams,
           config.ed25519VerifierAddress,
           keypair.rawPublicKey(),
           currentLedger,
@@ -158,6 +191,9 @@ export function useSessionKey(): UseSessionKeyReturn {
         contextRuleId,
         expiryLedger,
         contractId: config.phantomContractId,
+        phantomSacId: config.phantomSacId,
+        verifierContractId: config.verifierContractId,
+        sessionPolicyContractId: config.sessionPolicyContractId,
         ed25519VerifierAddress: config.ed25519VerifierAddress,
         createdAt: Date.now(),
       };
@@ -186,7 +222,7 @@ export function useSessionKey(): UseSessionKeyReturn {
       const currentLedger = await fetchCurrentLedger(config.rpcUrl);
       currentLedgerRef.current = currentLedger;
 
-      const { expiryLedger } = await refreshSessionKeyRule(stored.contextRuleId, currentLedger);
+      const { expiryLedger } = await refreshSessionKeyRules(stored.contextRuleId, currentLedger);
 
       const updated = { ...stored, expiryLedger };
       saveSessionKey(updated);
@@ -214,7 +250,7 @@ export function useSessionKey(): UseSessionKeyReturn {
     const stored = sessionData ?? loadSessionKey();
     if (stored) {
       try {
-        await removeSessionKeyRule(stored.contextRuleId);
+        await removeSessionKeyRules(stored.contextRuleId);
       } catch {
         // Fine if removal fails
       }

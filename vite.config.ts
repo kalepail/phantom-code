@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import path from "path";
 import { readFileSync } from "fs";
+import * as StellarSdk from "@stellar/stellar-sdk";
 
 /**
  * Dev-only faucet: handles /api/signup in the Vite dev server (Node.js).
@@ -15,6 +16,9 @@ import { readFileSync } from "fs";
  */
 function faucetPlugin(): Plugin {
   let contractId = "";
+  let rpcUrl = "";
+  let networkPassphrase = "";
+  let adminSecret = "";
   let enabled = false;
 
   return {
@@ -24,17 +28,26 @@ function faucetPlugin(): Plugin {
         const vars = readFileSync(path.resolve(__dirname, ".dev.vars"), "utf8");
         const adminMatch = vars.match(/ADMIN_SECRET_KEY=(\S+)/);
         const contractMatch = vars.match(/PHANTOM_CONTRACT_ID=(\S+)/);
+        const rpcMatch = vars.match(/STELLAR_RPC_URL=(\S+)/);
+        const networkMatch = vars.match(/STELLAR_NETWORK_PASSPHRASE=(.+)/);
         if (adminMatch?.[1] && contractMatch?.[1]) {
           enabled = true;
           contractId = contractMatch[1];
+          adminSecret = adminMatch[1];
+          rpcUrl = rpcMatch?.[1] ?? "https://soroban-testnet.stellar.org";
+          networkPassphrase = networkMatch?.[1]?.trim() ?? "Test SDF Network ; September 2015";
           console.log("  🚰 Faucet endpoint enabled (/api/signup)");
+          console.log("  🌊 Resolver endpoint enabled (/api/resolve-round)");
         }
       } catch {
         // No .dev.vars
       }
 
       server.middlewares.use(async (req, res, next) => {
-        if (req.url !== "/api/signup" || req.method !== "POST") {
+        if (
+          (req.url !== "/api/signup" && req.url !== "/api/resolve-round") ||
+          req.method !== "POST"
+        ) {
           return next();
         }
         if (req.method === "OPTIONS") {
@@ -59,26 +72,103 @@ function faucetPlugin(): Plugin {
         const headers = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
 
         try {
-          const { address } = JSON.parse(body);
-          if (!address) {
-            res.writeHead(400, headers);
-            return res.end(JSON.stringify({ error: "Missing address" }));
+          if (req.url === "/api/signup") {
+            const { address } = JSON.parse(body);
+            if (!address) {
+              res.writeHead(400, headers);
+              return res.end(JSON.stringify({ error: "Missing address" }));
+            }
+
+            console.log(`  🚰 Airdrop → ${address}`);
+
+            const { execSync } = await import("child_process");
+            execSync(
+              `stellar contract invoke --id "${contractId}" --source deployer_commitresolve --network testnet -- signup_bonus --player "${address}"`,
+              { encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"] },
+            );
+
+            console.log("  ✅ Success");
+            res.writeHead(200, headers);
+            return res.end(
+              JSON.stringify({ status: "ok", message: "1,000 PHANTOM airdropped!", address }),
+            );
           }
 
-          console.log(`  🚰 Airdrop → ${address}`);
+          const { gameId } = JSON.parse(body);
+          if (!gameId) {
+            res.writeHead(400, headers);
+            return res.end(JSON.stringify({ error: "Missing gameId" }));
+          }
 
-          const { execSync } = await import("child_process");
-          execSync(
-            `stellar contract invoke --id "${contractId}" --source deployer --network testnet -- signup_bonus --player "${address}"`,
-            { encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"] },
+          const rpc = new StellarSdk.rpc.Server(rpcUrl);
+          const resolver = StellarSdk.Keypair.fromSecret(adminSecret);
+          const contract = new StellarSdk.Contract(contractId);
+          const pendingGameId = BigInt(gameId);
+
+          const readAccount = new StellarSdk.Account(
+            "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+            "0",
           );
+          const pendingTx = new StellarSdk.TransactionBuilder(readAccount, {
+            fee: "100",
+            networkPassphrase,
+          })
+            .addOperation(
+              contract.call(
+                "get_pending_round",
+                StellarSdk.nativeToScVal(pendingGameId, { type: "u64" }),
+              ),
+            )
+            .setTimeout(30)
+            .build();
 
-          console.log("  ✅ Success");
+          const pendingSim = await rpc.simulateTransaction(pendingTx);
+          if (!StellarSdk.rpc.Api.isSimulationSuccess(pendingSim) || !pendingSim.result) {
+            res.writeHead(409, headers);
+            return res.end(JSON.stringify({ error: "No pending round" }));
+          }
+
+          const pending = StellarSdk.scValToNative(pendingSim.result.retval) as {
+            commit_ledger: number;
+          };
+
+          let latestLedger = await rpc.getLatestLedger();
+          while (latestLedger.sequence <= Number(pending.commit_ledger)) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            latestLedger = await rpc.getLatestLedger();
+          }
+
+          const sourceAccount = await rpc.getAccount(resolver.publicKey());
+          const resolveTx = new StellarSdk.TransactionBuilder(sourceAccount, {
+            fee: "100",
+            networkPassphrase,
+          })
+            .addOperation(
+              contract.call(
+                "resolve_round",
+                StellarSdk.nativeToScVal(pendingGameId, { type: "u64" }),
+              ),
+            )
+            .setTimeout(300)
+            .build();
+
+          const resolveSim = await rpc.simulateTransaction(resolveTx);
+          if (!StellarSdk.rpc.Api.isSimulationSuccess(resolveSim)) {
+            throw new Error(`Resolve simulation failed: ${JSON.stringify(resolveSim)}`);
+          }
+
+          const prepared = StellarSdk.rpc.assembleTransaction(resolveTx, resolveSim).build();
+          prepared.sign(resolver);
+          const sent = await rpc.sendTransaction(prepared);
+          if (sent.status === "ERROR") {
+            throw new Error(`Resolve submission failed: ${JSON.stringify(sent)}`);
+          }
+
           res.writeHead(200, headers);
-          res.end(JSON.stringify({ status: "ok", message: "1,000 PHANTOM airdropped!", address }));
+          return res.end(JSON.stringify({ success: true, hash: sent.hash }));
         } catch (err: unknown) {
           const stderr = (err as { stderr?: string }).stderr ?? String(err);
-          if (stderr.includes("#13") || stderr.includes("Already")) {
+          if (req.url === "/api/signup" && (stderr.includes("#13") || stderr.includes("Already"))) {
             res.writeHead(409, headers);
             res.end(
               JSON.stringify({ error: "Already claimed — each wallet can only airdrop once" }),

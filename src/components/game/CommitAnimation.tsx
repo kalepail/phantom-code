@@ -1,151 +1,149 @@
-import { useState, useEffect, useRef } from "react";
+import { Bolt, Clock3, LockKeyhole, Radar, Sparkles, Waves } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const PHASES = [
-  { message: "Sealing guess", icon: "lock" },
-  { message: "Transmitting to chain", icon: "signal" },
-  { message: "Phantom code shifting", icon: "shuffle" },
-  { message: "Decrypting response", icon: "scan" },
-] as const;
-
-const PHASE_DURATION = 1400; // ms per phase
+type RoundFlowStage =
+  | "idle"
+  | "signingCommit"
+  | "commitSubmitted"
+  | "waitingLedger"
+  | "resolving"
+  | "entropySealed"
+  | "revealing";
 
 interface CommitAnimationProps {
-  /** Whether the TX has been confirmed (triggers acceleration to end) */
-  confirmed?: boolean;
+  stage: Exclude<RoundFlowStage, "idle" | "revealing">;
+  round: number;
+  commitTxHash?: string;
+  resolveTxHash?: string;
 }
 
-export default function CommitAnimation({ confirmed }: CommitAnimationProps) {
-  const [phaseIndex, setPhaseIndex] = useState(0);
-  const intervalRef = useRef<ReturnType<typeof setInterval>>(undefined);
+const STAGES = [
+  {
+    key: "signingCommit",
+    label: "Commit tx",
+    detail: "Authorizing the guess and shipping it into consensus.",
+    icon: LockKeyhole,
+  },
+  {
+    key: "commitSubmitted",
+    label: "Commit sealed",
+    detail: "Guess hash accepted. The board is now locked for this round.",
+    icon: Sparkles,
+  },
+  {
+    key: "waitingLedger",
+    label: "Next ledger",
+    detail: "Waiting for the next ledger boundary before entropy can be resolved.",
+    icon: Clock3,
+  },
+  {
+    key: "resolving",
+    label: "Resolve tx",
+    detail: "Service resolver is generating and sealing fresh on-chain entropy.",
+    icon: Waves,
+  },
+  {
+    key: "entropySealed",
+    label: "Entropy ready",
+    detail: "Round entropy is sealed. Preparing the reveal sequence now.",
+    icon: Bolt,
+  },
+] as const;
 
-  useEffect(() => {
-    intervalRef.current = setInterval(() => {
-      setPhaseIndex((prev) => (prev + 1) % PHASES.length);
-    }, PHASE_DURATION);
-
-    return () => clearInterval(intervalRef.current);
-  }, []);
-
-  // When confirmed, jump to last phase
-  useEffect(() => {
-    if (confirmed) {
-      clearInterval(intervalRef.current);
-      setPhaseIndex(PHASES.length - 1);
-    }
-  }, [confirmed]);
-
-  const phase = PHASES[phaseIndex];
+export default function CommitAnimation({
+  stage,
+  round,
+  commitTxHash,
+  resolveTxHash,
+}: CommitAnimationProps) {
+  const stageIndex = STAGES.findIndex((entry) => entry.key === stage);
+  const current = STAGES[stageIndex];
+  const CurrentIcon = current.icon;
 
   return (
-    <div className="mx-4 px-3 py-3 rounded-[10px] border animate-fade-in bg-surface border-border overflow-hidden relative">
-      {/* Shimmer background */}
-      <div className="absolute inset-0 animate-shimmer pointer-events-none" />
+    <div className="mx-4 mb-3 overflow-hidden rounded-[18px] border border-primary/20 bg-[radial-gradient(circle_at_top,rgba(74,240,192,0.16),rgba(4,12,18,0.92)_58%)] px-4 py-4 text-foreground shadow-[0_20px_50px_rgba(0,0,0,0.28)] animate-fade-in">
+      <div className="pointer-events-none absolute" />
 
-      <div className="relative flex items-center gap-3">
-        {/* Animated icon */}
-        <div className="w-8 h-8 flex items-center justify-center rounded-full bg-primary-dim border border-primary/20">
-          <PhaseIcon type={phase.icon} />
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-primary/80">
+            Round {round} pipeline
+          </div>
+          <div className="mt-1 flex items-center gap-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/25 bg-primary-dim text-primary shadow-[0_0_18px_rgba(74,240,192,0.15)]">
+              <CurrentIcon
+                size={17}
+                className={cn(stage !== "entropySealed" && "animate-stage-beacon")}
+              />
+            </div>
+            <div>
+              <div className="font-mono text-sm font-semibold text-foreground">{current.label}</div>
+              <div className="text-xs text-muted">{current.detail}</div>
+            </div>
+          </div>
         </div>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-primary animate-commit-pulse">
-              {phase.message}
-              <span className="inline-flex w-6 justify-start">
-                <DotCycle />
-              </span>
-            </span>
-          </div>
-          {/* Progress dots */}
-          <div className="mt-1.5 flex gap-1.5">
-            {PHASES.map((_, i) => (
+        <div className="rounded-full border border-primary/15 bg-background/40 px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.18em] text-primary">
+          ~20s flow
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-5 gap-2">
+        {STAGES.map((entry, index) => {
+          const done = index < stageIndex;
+          const active = index === stageIndex;
+          return (
+            <div key={entry.key} className="flex flex-col gap-2">
               <div
-                key={i}
                 className={cn(
-                  "h-1 flex-1 rounded-full transition-all duration-500",
-                  i <= phaseIndex ? "bg-primary/60" : "bg-border",
+                  "h-1.5 rounded-full transition-all duration-500",
+                  done && "bg-primary/60",
+                  active && "bg-primary shadow-[0_0_16px_rgba(74,240,192,0.3)]",
+                  !done && !active && "bg-border/70",
                 )}
               />
-            ))}
-          </div>
-        </div>
+              <div className="min-h-[34px] text-[10px] uppercase tracking-[0.14em] text-faint">
+                {entry.label}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 grid gap-2 md:grid-cols-2">
+        <PipelineMeta
+          label="Commit tx"
+          value={commitTxHash ? compactHash(commitTxHash) : "Awaiting hash"}
+          ready={Boolean(commitTxHash)}
+        />
+        <PipelineMeta
+          label="Resolve tx"
+          value={resolveTxHash ? compactHash(resolveTxHash) : "Pending resolver"}
+          ready={Boolean(resolveTxHash)}
+        />
+      </div>
+
+      <div className="mt-3 flex items-center gap-2 rounded-[12px] border border-primary/10 bg-background/35 px-3 py-2 text-xs text-muted">
+        <Radar size={14} className="text-primary/80" />
+        Commit and resolve are separate transactions. The reveal only starts after the resolver tx
+        confirms.
       </div>
     </div>
   );
 }
 
-/** Cycling dots animation (...) */
-function DotCycle() {
-  const [dots, setDots] = useState(1);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setDots((prev) => (prev % 3) + 1);
-    }, 400);
-    return () => clearInterval(timer);
-  }, []);
-
-  return <span className="font-mono text-xs text-primary">{".".repeat(dots)}</span>;
+function PipelineMeta({ label, value, ready }: { label: string; value: string; ready: boolean }) {
+  return (
+    <div className="rounded-[12px] border border-border/70 bg-background/45 px-3 py-2">
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-faint">{label}</div>
+      <div className={cn("mt-1 font-mono text-xs", ready ? "text-primary" : "text-muted")}>
+        {value}
+      </div>
+    </div>
+  );
 }
 
-/** Phase-specific icon */
-function PhaseIcon({ type }: { type: string }) {
-  const cls = "w-4 h-4 text-primary";
-  switch (type) {
-    case "lock":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        >
-          <rect x="3" y="7" width="10" height="7" rx="1.5" />
-          <path d="M5 7V5a3 3 0 0 1 6 0v2" />
-        </svg>
-      );
-    case "signal":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        >
-          <path d="M8 12v-2M5 10V7M11 10V5M3 10V8M13 10V3" strokeLinecap="round" />
-        </svg>
-      );
-    case "shuffle":
-      return (
-        <svg
-          className={cn(cls, "animate-spin")}
-          style={{ animationDuration: "3s" }}
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        >
-          <path d="M2 8a6 6 0 0 1 10.3-4.1M14 8a6 6 0 0 1-10.3 4.1" />
-          <path d="M12 2v2.5h-2.5M4 14v-2.5h2.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case "scan":
-      return (
-        <svg
-          className={cls}
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        >
-          <path d="M2 5V3a1 1 0 0 1 1-1h2M11 2h2a1 1 0 0 1 1 1v2M14 11v2a1 1 0 0 1-1 1h-2M5 14H3a1 1 0 0 1-1-1v-2" />
-          <line x1="4" y1="8" x2="12" y2="8" className="animate-commit-pulse" />
-        </svg>
-      );
-    default:
-      return null;
-  }
+function compactHash(hash: string): string {
+  if (hash.length <= 18) return hash;
+  return `${hash.slice(0, 8)}…${hash.slice(-8)}`;
 }

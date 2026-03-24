@@ -51,32 +51,31 @@ export async function buildStartGameTx(
   ]);
 }
 
-// --- submit_guess ---
+// --- commit_guess ---
 
-export interface SubmitGuessParams {
+export interface CommitGuessParams {
   player: string;
   gameId: bigint;
   guessHash: Uint8Array;
 }
 
-export async function buildSubmitGuessTx(
+export async function buildCommitGuessTx(
   config: AppConfig,
-  params: SubmitGuessParams,
+  params: CommitGuessParams,
 ): Promise<string> {
   if (!config.phantomContractId) throw new Error("Contract ID not configured");
 
-  // guessHash is 32 bytes, pass as BytesN<32>
   const hashHex = Array.from(params.guessHash)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 
-  return buildContractTx(config, params.player, config.phantomContractId, "submit_guess", [
+  return buildContractTx(config, params.player, config.phantomContractId, "commit_guess", [
     scU64(params.gameId),
     scBytesN32(hashHex),
   ]);
 }
 
-// --- settle_game ---
+// --- resolve_round ---
 
 export interface SettleGameParams {
   gameId: bigint;
@@ -98,6 +97,18 @@ export async function buildSettleGameTx(
     scBytes(params.proof),
     StellarSdk.xdr.ScVal.scvBool(params.won),
     scU32(params.numRounds),
+  ]);
+}
+
+export async function buildRefundAbandonedTx(
+  config: AppConfig,
+  player: string,
+  gameId: bigint,
+): Promise<string> {
+  if (!config.phantomContractId) throw new Error("Contract ID not configured");
+
+  return buildContractTx(config, player, config.phantomContractId, "refund_abandoned", [
+    scU64(gameId),
   ]);
 }
 
@@ -125,6 +136,27 @@ export interface PlayerStats {
   signupClaimed: boolean;
 }
 
+export interface GameRecord {
+  player: string;
+  tier: number;
+  wager: bigint;
+  maxGuesses: number;
+  roundsPlayed: number;
+  lastActionLedger: number;
+  settled: boolean;
+}
+
+export interface RoundRecord {
+  guessHash: Uint8Array;
+  entropy: bigint;
+}
+
+export interface PendingRoundRecord {
+  guessHash: Uint8Array;
+  roundIndex: number;
+  commitLedger: number;
+}
+
 export async function getPlayerStats(
   config: AppConfig,
   player: string,
@@ -143,6 +175,77 @@ export async function getPlayerStats(
     totalWagered: BigInt(native.total_wagered as string),
     totalEarned: BigInt(native.total_earned as string),
     signupClaimed: native.signup_claimed as boolean,
+  };
+}
+
+export async function getGameRecord(config: AppConfig, gameId: bigint): Promise<GameRecord | null> {
+  if (!config.phantomContractId) return null;
+
+  const result = await contractRead(config, config.phantomContractId, "get_game", [scU64(gameId)]);
+  if (!result) return null;
+
+  const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
+  return {
+    player: String(native.player),
+    tier: Number(native.tier),
+    wager: BigInt(native.wager as string),
+    maxGuesses: Number(native.max_guesses),
+    roundsPlayed: Number(native.rounds_played),
+    lastActionLedger: Number(native.last_action_ledger),
+    settled: Boolean(native.settled),
+  };
+}
+
+export async function getRoundRecord(
+  config: AppConfig,
+  gameId: bigint,
+  roundIndex: number,
+): Promise<RoundRecord | null> {
+  if (!config.phantomContractId) return null;
+
+  const result = await contractRead(config, config.phantomContractId, "get_round", [
+    scU64(gameId),
+    scU32(roundIndex),
+  ]);
+  if (!result) return null;
+
+  const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
+  const guessHash =
+    native.guess_hash instanceof Uint8Array
+      ? native.guess_hash
+      : native.guess_hash instanceof ArrayBuffer
+        ? new Uint8Array(native.guess_hash)
+        : new Uint8Array();
+
+  return {
+    guessHash,
+    entropy: BigInt(native.entropy as string),
+  };
+}
+
+export async function getPendingRoundRecord(
+  config: AppConfig,
+  gameId: bigint,
+): Promise<PendingRoundRecord | null> {
+  if (!config.phantomContractId) return null;
+
+  const result = await contractRead(config, config.phantomContractId, "get_pending_round", [
+    scU64(gameId),
+  ]);
+  if (!result) return null;
+
+  const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
+  const guessHash =
+    native.guess_hash instanceof Uint8Array
+      ? native.guess_hash
+      : native.guess_hash instanceof ArrayBuffer
+        ? new Uint8Array(native.guess_hash)
+        : new Uint8Array();
+
+  return {
+    guessHash,
+    roundIndex: Number(native.round_index),
+    commitLedger: Number(native.commit_ledger),
   };
 }
 

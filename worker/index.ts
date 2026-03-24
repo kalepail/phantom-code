@@ -15,18 +15,32 @@
  */
 
 import { ChannelsClient } from "@openzeppelin/relayer-plugin-channels";
-import { Keypair, hash, xdr as stellarXdr } from "@stellar/stellar-sdk";
+import {
+  Account,
+  Address,
+  Contract,
+  Keypair,
+  TransactionBuilder,
+  hash,
+  nativeToScVal,
+  rpc as stellarRpc,
+  scValToNative,
+  xdr as stellarXdr,
+} from "@stellar/stellar-sdk";
 
 export interface Env {
   STELLAR_RPC_URL: string;
   STELLAR_NETWORK_PASSPHRASE: string;
   PHANTOM_CONTRACT_ID?: string;
   PHANTOM_SAC_ID?: string;
+  VERIFIER_CONTRACT_ID?: string;
+  SESSION_POLICY_CONTRACT_ID?: string;
   CHANNELS_API_KEY?: string;
   CHANNELS_BASE_URL?: string;
   ACCOUNT_WASM_HASH?: string;
   WEBAUTHN_VERIFIER_ADDRESS?: string;
   ED25519_VERIFIER_ADDRESS?: string;
+  ADMIN_SECRET_KEY?: string;
 }
 
 const corsHeaders = {
@@ -34,6 +48,20 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, X-Client-Name, X-Client-Version",
 };
+
+const PHANTOM_RELAY_METHODS = new Set([
+  "start_game",
+  "commit_guess",
+  "settle_game",
+  "refund_abandoned",
+]);
+
+interface RelayBody {
+  func?: string;
+  auth?: string[];
+  xdr?: string;
+  gameId?: string;
+}
 
 function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: corsHeaders });
@@ -45,6 +73,52 @@ function getChannelsClient(env: Env): ChannelsClient {
     baseUrl: env.CHANNELS_BASE_URL ?? "https://channels.openzeppelin.com/testnet",
     apiKey: env.CHANNELS_API_KEY,
   });
+}
+
+function decodeInvokeContract(funcBase64: string) {
+  const func = stellarXdr.HostFunction.fromXDR(funcBase64, "base64");
+  const funcType = func.switch();
+  const isInvokeContract =
+    funcType.name === "hostFunctionTypeInvokeContract" ||
+    funcType.value === stellarXdr.HostFunctionType.hostFunctionTypeInvokeContract().value;
+
+  if (!isInvokeContract) {
+    throw new Error("Only invokeContract host functions are allowed");
+  }
+
+  const invoke = func.invokeContract();
+  return {
+    contractId: Address.fromScAddress(invoke.contractAddress()).toString(),
+    method: invoke.functionName().toString(),
+  };
+}
+
+function validatePhantomRelayBody(
+  env: Env,
+  body: RelayBody,
+  expectedMethod?: string,
+): { contractId: string; method: string } {
+  if (!env.PHANTOM_CONTRACT_ID) {
+    throw new Error("PHANTOM_CONTRACT_ID not configured");
+  }
+  if (!body.func) {
+    throw new Error("Missing func");
+  }
+  if (!Array.isArray(body.auth) || body.auth.some((entry) => typeof entry !== "string")) {
+    throw new Error("Relay auth payload must be an array of base64 XDR strings");
+  }
+
+  const decoded = decodeInvokeContract(body.func);
+  if (decoded.contractId !== env.PHANTOM_CONTRACT_ID) {
+    throw new Error("Relay only accepts Phantom contract invocations");
+  }
+  if (!PHANTOM_RELAY_METHODS.has(decoded.method)) {
+    throw new Error(`Relay method is not allowed: ${decoded.method}`);
+  }
+  if (expectedMethod && decoded.method !== expectedMethod) {
+    throw new Error(`Expected ${expectedMethod}, received ${decoded.method}`);
+  }
+  return decoded;
 }
 
 /**
@@ -113,14 +187,16 @@ function adjustDeployXdrFee(xdrBase64: string, networkPassphrase: string): strin
  */
 async function handleChannelsSubmit(
   env: Env,
-  body: { func?: string; auth?: string[]; xdr?: string },
+  body: RelayBody,
+  options?: { adjustXdrFee?: boolean },
 ) {
   const client = getChannelsClient(env);
 
   if (body.xdr) {
-    // Wallet deployment: Channels requires fee == resourceFee.
-    // Adjust the fee and re-sign with the deterministic SAK deployer keypair.
-    const adjustedXdr = adjustDeployXdrFee(body.xdr, env.STELLAR_NETWORK_PASSPHRASE);
+    const shouldAdjustXdrFee = options?.adjustXdrFee ?? true;
+    const submittedXdr = shouldAdjustXdrFee
+      ? adjustDeployXdrFee(body.xdr, env.STELLAR_NETWORK_PASSPHRASE)
+      : body.xdr;
 
     // Submit directly to Channels API (bypasses SDK fee validation if any)
     const channelsUrl = env.CHANNELS_BASE_URL ?? "https://channels.openzeppelin.com/testnet";
@@ -131,7 +207,7 @@ async function handleChannelsSubmit(
         "Content-Type": "application/json",
         Authorization: `Bearer ${env.CHANNELS_API_KEY}`,
       },
-      body: JSON.stringify({ params: { xdr: adjustedXdr } }),
+      body: JSON.stringify({ params: { xdr: submittedXdr } }),
     });
     const apiResult = (await channelsRes.json()) as Record<string, unknown>;
     if (apiResult.success === false) {
@@ -171,6 +247,94 @@ async function handleChannelsSubmit(
   return json({ error: "Missing func or xdr" }, 400);
 }
 
+interface PendingRoundView {
+  commitLedger: number;
+}
+
+function getRpcServer(env: Env) {
+  return new stellarRpc.Server(env.STELLAR_RPC_URL);
+}
+
+async function readPendingRound(
+  env: Env,
+  rpc: stellarRpc.Server,
+  gameId: bigint,
+): Promise<PendingRoundView> {
+  if (!env.PHANTOM_CONTRACT_ID) {
+    throw new Error("PHANTOM_CONTRACT_ID not configured");
+  }
+
+  const contract = new Contract(env.PHANTOM_CONTRACT_ID);
+  const account = new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
+  const tx = new TransactionBuilder(account, {
+    fee: "100",
+    networkPassphrase: env.STELLAR_NETWORK_PASSPHRASE,
+  })
+    .addOperation(contract.call("get_pending_round", nativeToScVal(gameId, { type: "u64" })))
+    .setTimeout(30)
+    .build();
+
+  const sim = await rpc.simulateTransaction(tx);
+  if (!stellarRpc.Api.isSimulationSuccess(sim) || !sim.result) {
+    throw new Error("Pending round is not available");
+  }
+
+  const native = scValToNative(sim.result.retval) as Record<string, unknown>;
+  return {
+    commitLedger: Number(native.commit_ledger),
+  };
+}
+
+async function waitForResolvableLedger(
+  rpc: stellarRpc.Server,
+  commitLedger: number,
+): Promise<number> {
+  const targetLedger = commitLedger + 1;
+  let latest = await rpc.getLatestLedger();
+  while (latest.sequence < targetLedger) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    latest = await rpc.getLatestLedger();
+  }
+  return targetLedger;
+}
+
+async function submitResolveRound(env: Env, gameId: bigint): Promise<{ hash: string }> {
+  if (!env.ADMIN_SECRET_KEY) {
+    throw new Error("ADMIN_SECRET_KEY not configured");
+  }
+  if (!env.PHANTOM_CONTRACT_ID) {
+    throw new Error("PHANTOM_CONTRACT_ID not configured");
+  }
+
+  const rpc = getRpcServer(env);
+  const resolverKp = Keypair.fromSecret(env.ADMIN_SECRET_KEY);
+  const pendingRound = await readPendingRound(env, rpc, gameId);
+  await waitForResolvableLedger(rpc, pendingRound.commitLedger);
+
+  const sourceAccount = await rpc.getAccount(resolverKp.publicKey());
+  const contract = new Contract(env.PHANTOM_CONTRACT_ID);
+  const tx = new TransactionBuilder(sourceAccount, {
+    fee: "100",
+    networkPassphrase: env.STELLAR_NETWORK_PASSPHRASE,
+  })
+    .addOperation(contract.call("resolve_round", nativeToScVal(gameId, { type: "u64" })))
+    .setTimeout(300)
+    .build();
+
+  const sim = await rpc.simulateTransaction(tx);
+  if (!stellarRpc.Api.isSimulationSuccess(sim)) {
+    throw new Error(`Resolve simulation failed: ${JSON.stringify(sim)}`);
+  }
+
+  const assembled = stellarRpc.assembleTransaction(tx, sim).build();
+  assembled.sign(resolverKp);
+  const sent = await rpc.sendTransaction(assembled);
+  if (sent.status === "ERROR") {
+    throw new Error(`Resolve submission failed: ${JSON.stringify(sent)}`);
+  }
+  return { hash: sent.hash };
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -191,6 +355,8 @@ export default {
           networkPassphrase: env.STELLAR_NETWORK_PASSPHRASE,
           phantomContractId: env.PHANTOM_CONTRACT_ID ?? null,
           phantomSacId: env.PHANTOM_SAC_ID ?? null,
+          verifierContractId: env.VERIFIER_CONTRACT_ID ?? null,
+          sessionPolicyContractId: env.SESSION_POLICY_CONTRACT_ID ?? null,
           channelsBaseUrl: "/api/channels",
           accountWasmHash: env.ACCOUNT_WASM_HASH ?? "",
           webauthnVerifierAddress: env.WEBAUTHN_VERIFIER_ADDRESS ?? "",
@@ -205,8 +371,12 @@ export default {
 
       // Game transaction relay via OZ Channels SDK
       if (path === "/api/relay" && request.method === "POST") {
-        const body = (await request.json()) as { func?: string; auth?: string[] };
+        const body = (await request.json()) as RelayBody;
         try {
+          if (body.xdr) {
+            return json({ error: "Raw XDR is not accepted on /api/relay" }, 400);
+          }
+          validatePhantomRelayBody(env, body);
           return await handleChannelsSubmit(env, body);
         } catch (relayErr) {
           const msg = relayErr instanceof Error ? relayErr.message : String(relayErr);
@@ -215,10 +385,26 @@ export default {
         }
       }
 
+      if (path === "/api/resolve-round" && request.method === "POST") {
+        const body = (await request.json()) as RelayBody;
+        try {
+          if (!body.gameId) {
+            return json({ error: "Missing gameId" }, 400);
+          }
+          const gameId = BigInt(body.gameId);
+          const result = await submitResolveRound(env, gameId);
+          return json({ success: true, hash: result.hash });
+        } catch (relayErr) {
+          const msg = relayErr instanceof Error ? relayErr.message : String(relayErr);
+          const details = (relayErr as { errorDetails?: unknown })?.errorDetails;
+          return json({ error: "Resolver submission failed", message: msg, details }, 502);
+        }
+      }
+
       // Smart Account Kit relay proxy — handles both submission modes.
       // SAK's RelayerClient POSTs { func, auth } or { xdr } to this endpoint.
       if (path === "/api/channels" && request.method === "POST") {
-        const body = (await request.json()) as { func?: string; auth?: string[]; xdr?: string };
+        const body = (await request.json()) as RelayBody;
         try {
           return await handleChannelsSubmit(env, body);
         } catch (relayErr) {

@@ -35,8 +35,9 @@ export default function SessionKeyBadge({
             showToast("Session key enabled — no more popups!");
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
+            console.error("Failed to enable session key:", e);
             if (!msg.includes("cancelled") && !msg.includes("NotAllowedError")) {
-              showToast("Failed to enable session key", { variant: "error" });
+              showToast(`Failed to enable session key: ${msg}`, { variant: "error" });
             }
           }
         }}
@@ -58,12 +59,13 @@ export default function SessionKeyBadge({
             showToast("Session key refreshed!");
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
+            console.error("Failed to refresh session key:", e);
             if (msg === "RULE_REMOVED") {
               showToast("Session key expired — enable a new one", {
                 variant: "error",
               });
             } else if (!msg.includes("cancelled") && !msg.includes("NotAllowedError")) {
-              showToast("Failed to refresh session key", { variant: "error" });
+              showToast(`Failed to refresh session key: ${msg}`, { variant: "error" });
             }
           }
         }}

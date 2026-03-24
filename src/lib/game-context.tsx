@@ -14,13 +14,21 @@ import { useConfig } from "@/hooks/useConfig";
 import { useTokenBalance } from "@/hooks/useContract";
 import {
   requestSignup,
+  requestResolveRound,
   submitRelay,
   extractTxHash,
   getTxReturnValue,
   parseStartGameResult,
-  parseSubmitGuessResult,
+  parseCommitGuessResult,
+  parseResolveRoundResult,
 } from "@/lib/stellar/relay";
-import { buildStartGameTx, buildSubmitGuessTx, buildSettleGameTx } from "@/lib/stellar/contract";
+import {
+  buildStartGameTx,
+  buildCommitGuessTx,
+  buildSettleGameTx,
+  getPendingRoundRecord,
+} from "@/lib/stellar/contract";
+import { getLatestLedger } from "@/lib/stellar/rpc";
 import { useQueryClient } from "@tanstack/react-query";
 import { TIERS } from "@/lib/game";
 import type { TierKey, GuessResult, PayoutInfo } from "@/lib/game";
@@ -28,6 +36,25 @@ import type { ProofResult } from "@/lib/proof";
 
 export interface SettlementResult {
   txHash: string;
+}
+
+export interface GuessCommitResult {
+  txHash: string;
+  roundIndex: number;
+  commitLedger: number;
+  committedAt: number;
+}
+
+export interface GuessResolveResult {
+  entropy: bigint;
+  txHash: string;
+  resolvedAt: number;
+}
+
+export interface GuessResolveProgress {
+  phase: "waiting_ledger" | "submitting_resolve" | "waiting_confirmation";
+  currentLedger?: number;
+  targetLedger: number;
 }
 
 interface GameContextValue {
@@ -40,8 +67,12 @@ interface GameContextValue {
   gameState: GameState | null;
   /** Start a game on-chain: builds tx, signs, submits, initializes engine. Returns gameId string. */
   startGame: (tier: TierKey) => Promise<string>;
-  /** Submit a guess on-chain: hash → sign → relay → returns entropy (does NOT process round) */
-  submitGuessOnChain: (guess: number[]) => Promise<bigint>;
+  /** Commit a guess on-chain. Resolution is exposed separately so the UI can model a delayed flow. */
+  commitGuess: (guess: number[]) => Promise<GuessCommitResult>;
+  /** Resolve the most recently committed guess and return sealed entropy. */
+  resolveCommittedGuess: (
+    onProgress?: (progress: GuessResolveProgress) => void,
+  ) => Promise<GuessResolveResult>;
   /** Process a round locally after receiving on-chain entropy */
   processRound: (guess: number[], entropy: bigint) => GuessResult | null;
   /** Settle game on-chain with ZK proof */
@@ -66,6 +97,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     initEngine,
     computeGuessHash,
     processRound,
+    setPendingRound,
+    clearPendingRound,
     getPayoutInfo,
     getShareCard,
     giveUp,
@@ -135,11 +168,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [config, walletState, signTx, queryClient, initEngine],
   );
 
-  /** Submit a guess on-chain: hash → sign → relay → returns entropy.
-   *  Does NOT process the round — caller must call processRound at the right time
-   *  to coordinate with animations. */
-  const submitGuessOnChain = useCallback(
-    async (guess: number[]): Promise<bigint> => {
+  /** Commit a guess hash on-chain and leave the round pending until resolver-owned resolution. */
+  const commitGuess = useCallback(
+    async (guess: number[]): Promise<GuessCommitResult> => {
       if (!config) throw new Error("Config not loaded");
       if (!walletState.connected || !walletState.address) {
         throw new Error("Wallet not connected");
@@ -147,12 +178,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (gameState?.onChainGameId == null) {
         throw new Error("No active game");
       }
+      if (gameState.pendingRoundIndex != null) {
+        throw new Error("Resolve the current committed guess before sending another");
+      }
 
       // Compute guess hash BEFORE submitting on-chain
       const guessHashBytes = computeGuessHash(guess);
 
-      // Build submit_guess transaction
-      const txXdr = await buildSubmitGuessTx(config, {
+      const txXdr = await buildCommitGuessTx(config, {
         player: walletState.address,
         gameId: gameState.onChainGameId,
         guessHash: guessHashBytes,
@@ -165,13 +198,75 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const relayResponse = await submitRelay(signed);
       const txHash = extractTxHash(relayResponse);
 
-      // Get entropy from confirmed transaction
+      // Get round index from confirmed transaction
       const returnValue = await getTxReturnValue(config, txHash);
-      const { entropy } = parseSubmitGuessResult(returnValue);
+      const { roundIndex } = parseCommitGuessResult(returnValue);
+      const pendingRound = await getPendingRoundRecord(config, gameState.onChainGameId);
+      if (!pendingRound) {
+        throw new Error("Committed round was not readable on-chain");
+      }
+      setPendingRound(guess, roundIndex);
 
-      return entropy;
+      return {
+        txHash,
+        roundIndex,
+        commitLedger: pendingRound.commitLedger,
+        committedAt: Date.now(),
+      };
     },
-    [config, walletState, gameState, signTx, computeGuessHash],
+    [config, walletState, gameState, signTx, computeGuessHash, setPendingRound],
+  );
+
+  const resolveCommittedGuess = useCallback(
+    async (onProgress?: (progress: GuessResolveProgress) => void): Promise<GuessResolveResult> => {
+      if (!config) throw new Error("Config not loaded");
+      if (gameState?.onChainGameId == null) {
+        throw new Error("No active game");
+      }
+
+      const pendingRound = await getPendingRoundRecord(config, gameState.onChainGameId);
+      if (!pendingRound) {
+        throw new Error("No committed guess is ready to resolve");
+      }
+
+      const targetLedger = pendingRound.commitLedger + 1;
+      let latestLedger = await getLatestLedger(config);
+
+      while (latestLedger.sequence < targetLedger) {
+        onProgress?.({
+          phase: "waiting_ledger",
+          currentLedger: latestLedger.sequence,
+          targetLedger,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        latestLedger = await getLatestLedger(config);
+      }
+
+      onProgress?.({
+        phase: "submitting_resolve",
+        currentLedger: latestLedger.sequence,
+        targetLedger,
+      });
+
+      const relayResponse = await requestResolveRound(gameState.onChainGameId);
+      const txHash = extractTxHash(relayResponse);
+
+      onProgress?.({
+        phase: "waiting_confirmation",
+        currentLedger: latestLedger.sequence,
+        targetLedger,
+      });
+
+      const returnValue = await getTxReturnValue(config, txHash);
+      const { entropy } = parseResolveRoundResult(returnValue);
+
+      return {
+        entropy,
+        txHash,
+        resolvedAt: Date.now(),
+      };
+    },
+    [config, gameState],
   );
 
   const settleGame = useCallback(
@@ -219,32 +314,44 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [config, walletState, gameState, signTx, queryClient],
   );
 
+  const handleGiveUp = useCallback(() => {
+    clearPendingRound();
+    giveUp();
+  }, [clearPendingRound, giveUp]);
+
+  const handleResetGame = useCallback(() => {
+    clearPendingRound();
+    resetGame();
+  }, [clearPendingRound, resetGame]);
+
   const value = useMemo<GameContextValue>(
     () => ({
       displayBalance,
       airdropping,
       gameState,
       startGame,
-      submitGuessOnChain,
+      commitGuess,
+      resolveCommittedGuess,
       processRound,
       settleGame,
       getPayoutInfo,
       getShareCard,
-      giveUp,
-      resetGame,
+      giveUp: handleGiveUp,
+      resetGame: handleResetGame,
     }),
     [
       displayBalance,
       airdropping,
       gameState,
       startGame,
-      submitGuessOnChain,
+      commitGuess,
+      resolveCommittedGuess,
       processRound,
       settleGame,
       getPayoutInfo,
       getShareCard,
-      giveUp,
-      resetGame,
+      handleGiveUp,
+      handleResetGame,
     ],
   );
 
