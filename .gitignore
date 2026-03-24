@@ -56,3 +56,6 @@ test-results/
 
 # Agent browser automation state
 .agent-browser-home/
+
+# Codex scratch state
+.codex/
