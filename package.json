@@ -16,11 +16,12 @@
     "test:regression": "node --experimental-strip-types --test scripts/phantom-guard.test.ts src/lib/wallet/session-key.test.ts",
     "test:parity": "npx tsx scripts/test-poseidon2-parity.ts && npx tsx scripts/test-codegen-parity.ts",
     "test:e2e": "node scripts/e2e-smoke.mjs",
-    "test:e2e:cdp": "node scripts/e2e-cdp-flow.mjs"
+    "test:e2e:cdp": "node scripts/e2e-cdp-flow.mjs",
+    "deploy": "pnpm run build && wrangler deploy"
   },
   "dependencies": {
-    "@aztec/bb.js": "^0.87.0",
-    "@noir-lang/noir_js": "1.0.0-beta.9",
+    "@aztec/bb.js": "=0.87.0",
+    "@noir-lang/noir_js": "=1.0.0-beta.9",
     "@openzeppelin/relayer-plugin-channels": "^0.18.0",
     "@stellar/stellar-base": "^14.1.0",
     "@stellar/stellar-sdk": "^14.6.1",
@@ -29,23 +30,23 @@
     "class-variance-authority": "latest",
     "clsx": "latest",
     "lucide-react": "latest",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
     "smart-account-kit": "^0.2.10",
     "tailwind-merge": "latest"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "latest",
-    "@cloudflare/workers-types": "^4.20260316.1",
+    "@cloudflare/workers-types": "^4.20260317.1",
     "@tailwindcss/vite": "4.2.2",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "^6.0.1",
-    "oxfmt": "^0.41.0",
-    "oxlint": "^1.56.0",
+    "oxfmt": "^0.42.0",
+    "oxlint": "^1.57.0",
     "tailwindcss": "latest",
     "typescript": "latest",
-    "vite": "^8.0.0",
-    "wrangler": "^4.74.0"
+    "vite": "^8.0.2",
+    "wrangler": "^4.77.0"
   }
 }

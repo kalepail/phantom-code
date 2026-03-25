@@ -10,8 +10,8 @@
  *
  * All transactions go through the Channels relayer — zero XLM spent.
  *
- * In dev: /api/signup is handled by Vite middleware (Node.js process).
- * In prod: /api/signup would need a separate admin service.
+ * In dev: /api/signup may be handled by Vite middleware (Node.js process).
+ * In prod: /api/signup is handled here when ADMIN_SECRET_KEY is configured.
  */
 
 import { ChannelsClient } from "@openzeppelin/relayer-plugin-channels";
@@ -69,8 +69,9 @@ function json(data: unknown, status = 200) {
 
 function getChannelsClient(env: Env): ChannelsClient {
   if (!env.CHANNELS_API_KEY) throw new Error("CHANNELS_API_KEY not configured");
+  if (!env.CHANNELS_BASE_URL) throw new Error("CHANNELS_BASE_URL not configured");
   return new ChannelsClient({
-    baseUrl: env.CHANNELS_BASE_URL ?? "https://channels.openzeppelin.com/testnet",
+    baseUrl: env.CHANNELS_BASE_URL,
     apiKey: env.CHANNELS_API_KEY,
   });
 }
@@ -199,8 +200,9 @@ async function handleChannelsSubmit(
       : body.xdr;
 
     // Submit directly to Channels API (bypasses SDK fee validation if any)
-    const channelsUrl = env.CHANNELS_BASE_URL ?? "https://channels.openzeppelin.com/testnet";
+    if (!env.CHANNELS_BASE_URL) throw new Error("CHANNELS_BASE_URL not configured");
     if (!env.CHANNELS_API_KEY) throw new Error("CHANNELS_API_KEY not configured");
+    const channelsUrl = env.CHANNELS_BASE_URL;
     const channelsRes = await fetch(channelsUrl, {
       method: "POST",
       headers: {
@@ -251,6 +253,10 @@ interface PendingRoundView {
   commitLedger: number;
 }
 
+interface PlayerStatsView {
+  signupClaimed: boolean;
+}
+
 function getRpcServer(env: Env) {
   return new stellarRpc.Server(env.STELLAR_RPC_URL);
 }
@@ -282,6 +288,38 @@ async function readPendingRound(
   const native = scValToNative(sim.result.retval) as Record<string, unknown>;
   return {
     commitLedger: Number(native.commit_ledger),
+  };
+}
+
+async function readPlayerStats(
+  env: Env,
+  rpc: stellarRpc.Server,
+  player: string,
+): Promise<PlayerStatsView> {
+  if (!env.PHANTOM_CONTRACT_ID) {
+    throw new Error("PHANTOM_CONTRACT_ID not configured");
+  }
+
+  const contract = new Contract(env.PHANTOM_CONTRACT_ID);
+  const account = new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
+  const tx = new TransactionBuilder(account, {
+    fee: "100",
+    networkPassphrase: env.STELLAR_NETWORK_PASSPHRASE,
+  })
+    .addOperation(
+      contract.call("get_stats", nativeToScVal(Address.fromString(player), { type: "address" })),
+    )
+    .setTimeout(30)
+    .build();
+
+  const sim = await rpc.simulateTransaction(tx);
+  if (!stellarRpc.Api.isSimulationSuccess(sim) || !sim.result) {
+    throw new Error("Player stats are not available");
+  }
+
+  const native = scValToNative(sim.result.retval) as Record<string, unknown>;
+  return {
+    signupClaimed: Boolean(native.signup_claimed),
   };
 }
 
@@ -335,6 +373,56 @@ async function submitResolveRound(env: Env, gameId: bigint): Promise<{ hash: str
   return { hash: sent.hash };
 }
 
+function isSignupAlreadyClaimedError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("SIGNUP_ALREADY_CLAIMED") ||
+    msg.includes("SignupAlreadyClaimed") ||
+    msg.includes("Error(Contract, #7)")
+  );
+}
+
+async function submitSignupBonus(env: Env, player: string): Promise<{ hash: string }> {
+  if (!env.ADMIN_SECRET_KEY) {
+    throw new Error("ADMIN_SECRET_KEY not configured");
+  }
+  if (!env.PHANTOM_CONTRACT_ID) {
+    throw new Error("PHANTOM_CONTRACT_ID not configured");
+  }
+
+  const rpc = getRpcServer(env);
+  const stats = await readPlayerStats(env, rpc, player);
+  if (stats.signupClaimed) {
+    throw new Error("SIGNUP_ALREADY_CLAIMED");
+  }
+
+  const adminKp = Keypair.fromSecret(env.ADMIN_SECRET_KEY);
+  const sourceAccount = await rpc.getAccount(adminKp.publicKey());
+  const contract = new Contract(env.PHANTOM_CONTRACT_ID);
+  const tx = new TransactionBuilder(sourceAccount, {
+    fee: "100",
+    networkPassphrase: env.STELLAR_NETWORK_PASSPHRASE,
+  })
+    .addOperation(
+      contract.call("signup_bonus", nativeToScVal(Address.fromString(player), { type: "address" })),
+    )
+    .setTimeout(300)
+    .build();
+
+  const sim = await rpc.simulateTransaction(tx);
+  if (!stellarRpc.Api.isSimulationSuccess(sim)) {
+    throw new Error(`Signup simulation failed: ${JSON.stringify(sim)}`);
+  }
+
+  const assembled = stellarRpc.assembleTransaction(tx, sim).build();
+  assembled.sign(adminKp);
+  const sent = await rpc.sendTransaction(assembled);
+  if (sent.status === "ERROR") {
+    throw new Error(`Signup submission failed: ${JSON.stringify(sent)}`);
+  }
+  return { hash: sent.hash };
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -361,12 +449,35 @@ export default {
           accountWasmHash: env.ACCOUNT_WASM_HASH ?? "",
           webauthnVerifierAddress: env.WEBAUTHN_VERIFIER_ADDRESS ?? "",
           ed25519VerifierAddress: env.ED25519_VERIFIER_ADDRESS ?? "",
+          signupBonusEnabled: Boolean(env.ADMIN_SECRET_KEY && env.PHANTOM_CONTRACT_ID),
         });
       }
 
-      // /api/signup — in dev, handled by Vite middleware before this worker.
       if (path === "/api/signup" && request.method === "POST") {
-        return json({ error: "Faucet is not available right now" }, 503);
+        try {
+          const body = (await request.json()) as { address?: string };
+          if (!body.address) {
+            return json({ error: "Missing address" }, 400);
+          }
+
+          const result = await submitSignupBonus(env, body.address);
+          return json({
+            status: "ok",
+            message: "Signup bonus granted",
+            address: body.address,
+            hash: result.hash,
+          });
+        } catch (signupErr) {
+          if (isSignupAlreadyClaimedError(signupErr)) {
+            return json({ error: "Already claimed — each wallet can only airdrop once" }, 409);
+          }
+
+          const msg = signupErr instanceof Error ? signupErr.message : String(signupErr);
+          if (msg.includes("ADMIN_SECRET_KEY not configured")) {
+            return json({ error: "Signup bonus is not available right now" }, 503);
+          }
+          return json({ error: "Signup bonus failed", message: msg }, 502);
+        }
       }
 
       // Game transaction relay via OZ Channels SDK

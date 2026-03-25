@@ -11,6 +11,7 @@ export interface AppConfig {
   accountWasmHash: string;
   webauthnVerifierAddress: string;
   ed25519VerifierAddress: string;
+  signupBonusEnabled: boolean;
 }
 
 async function fetchConfig(): Promise<AppConfig> {

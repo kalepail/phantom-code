@@ -124,6 +124,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Auto-trigger signup bonus on first wallet connection
   useEffect(() => {
+    if (!config?.signupBonusEnabled) return;
     if (
       walletState.connected &&
       walletState.address &&
@@ -140,7 +141,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         })
         .finally(() => setAirdropping(false));
     }
-  }, [walletState.connected, walletState.address, queryClient]);
+  }, [config?.signupBonusEnabled, walletState.connected, walletState.address, queryClient]);
 
   const displayBalance =
     walletState.connected && tokenBalance != null ? Number(tokenBalance) / 1e7 : null;
