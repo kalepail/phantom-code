@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { useAudio } from "@/hooks/useAudio";
 import Header from "@/components/layout/Header";
 import BottomNav from "@/components/layout/BottomNav";
+import SeoHead from "@/components/layout/SeoHead";
 import { useGameContext } from "@/lib/game-context";
 
 export default function RootLayout() {
@@ -19,6 +20,7 @@ export default function RootLayout() {
       onPointerDownCapture={initAudio}
       onKeyDownCapture={initAudio}
     >
+      <SeoHead pathname={routerState.location.pathname} />
       {!isFocusScreen && <Header balance={displayBalance} airdropping={airdropping} />}
       <main className={cn("flex-1", isPlayScreen ? "min-h-0 overflow-hidden" : "overflow-y-auto")}>
         <Outlet />

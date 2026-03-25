@@ -1,0 +1,31 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#11151D" />
+      <stop offset="1" stop-color="#06080C" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(32 24) rotate(90) scale(34)">
+      <stop stop-color="#4AF0C0" stop-opacity="0.28" />
+      <stop offset="1" stop-color="#4AF0C0" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="64" height="64" fill="url(#bg)" />
+  <rect width="64" height="64" fill="url(#glow)" />
+
+  <path d="M0 16H64" stroke="#4AF0C0" stroke-opacity="0.08" />
+  <path d="M0 32H64" stroke="#4AF0C0" stroke-opacity="0.06" />
+  <path d="M0 48H64" stroke="#4AF0C0" stroke-opacity="0.08" />
+  <path d="M16 0V64" stroke="#4AF0C0" stroke-opacity="0.08" />
+  <path d="M32 0V64" stroke="#4AF0C0" stroke-opacity="0.06" />
+  <path d="M48 0V64" stroke="#4AF0C0" stroke-opacity="0.08" />
+
+  <rect x="10" y="14" width="44" height="36" rx="8" stroke="#4AF0C0" stroke-width="3" />
+  <circle cx="32" cy="32" r="11" stroke="#4AF0C0" stroke-width="3" stroke-dasharray="5 4" />
+  <path d="M32 11V5" stroke="#4AF0C0" stroke-width="3" stroke-linecap="round" />
+  <path d="M32 59V53" stroke="#4AF0C0" stroke-width="3" stroke-linecap="round" />
+  <path d="M11 32H5" stroke="#4AF0C0" stroke-width="3" stroke-linecap="round" />
+  <path d="M59 32H53" stroke="#4AF0C0" stroke-width="3" stroke-linecap="round" />
+  <circle cx="32" cy="32" r="4.5" fill="#4AF0C0" />
+  <circle cx="49" cy="18.5" r="2.5" fill="#F0C84A" fill-opacity="0.9" />
+</svg>

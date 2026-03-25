@@ -1,0 +1,9 @@
+# PhantomCode Visual Philosophy
+
+PhantomCode should feel like a classified instrument panel recovered from a near-future cryptography lab. The visual language is sparse, exacting, and quietly ominous: deep void backgrounds, fine-line geometry, scanning reticles, and signal traces that imply hidden structure waiting to be decoded. Nothing should feel playful or decorative for its own sake. Every shape needs to look deliberately placed, meticulously crafted, and tuned by someone with deep expertise in both interface design and systems aesthetics.
+
+Color should behave like evidence, not ornament. The base world is almost-black with graphite and blue-black undertones; light emerges selectively through a cold neon mint that acts as the primary signal color. Small doses of amber can appear as a secondary diagnostic accent, used sparingly so that they read as meaningful echoes rather than noise. Contrast must be crisp and painstakingly balanced, with glow restrained enough to feel engineered rather than flashy.
+
+Composition should communicate precision under pressure. Forms should be centered or anchored to strong axes, with measured negative space, repeated ticks, grids, rings, and bounded frames that suggest a machine parsing an invisible truth. The work should look labored over with painstaking attention to spacing, line weight, and rhythm. Even when the design is minimal, it must feel master-level and intentional, as though each alignment has been refined through countless passes.
+
+Typography, when present, should read like terminal output elevated to a premium mark system. Monospaced type reinforces the game’s logic-driven identity, but the text remains secondary to structure, symbol, and atmosphere. The strongest artifacts should still work even if the words are removed. This is a world where deduction, secrecy, and proof are expressed visually first, with text used only as a precise and meticulously crafted accent.
