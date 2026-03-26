@@ -21,6 +21,21 @@ function faucetPlugin(): Plugin {
   let adminSecret = "";
   let enabled = false;
 
+  function isSignupAlreadyClaimedError(err: unknown) {
+    const message =
+      err instanceof Error
+        ? `${err.message}\n${String((err as { stderr?: unknown }).stderr ?? "")}`
+        : String(err);
+
+    return (
+      message.includes("SIGNUP_ALREADY_CLAIMED") ||
+      message.includes("SignupAlreadyClaimed") ||
+      message.includes("Error(Contract, #7)") ||
+      message.includes("#7") ||
+      message.includes("Already")
+    );
+  }
+
   return {
     name: "phantomcode-faucet",
     configureServer(server) {
@@ -168,7 +183,7 @@ function faucetPlugin(): Plugin {
           return res.end(JSON.stringify({ success: true, hash: sent.hash }));
         } catch (err: unknown) {
           const stderr = (err as { stderr?: string }).stderr ?? String(err);
-          if (req.url === "/api/signup" && (stderr.includes("#13") || stderr.includes("Already"))) {
+          if (req.url === "/api/signup" && isSignupAlreadyClaimedError(err)) {
             res.writeHead(409, headers);
             res.end(
               JSON.stringify({ error: "Already claimed — each wallet can only airdrop once" }),
