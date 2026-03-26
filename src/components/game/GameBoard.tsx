@@ -106,6 +106,7 @@ export default function GameBoard({
   const { showToast } = useToast();
   const boardRef = useRef<HTMLDivElement>(null);
   const flowRunRef = useRef(0);
+  const autoResumeKeyRef = useRef<string | null>(null);
   const currentInputRef = useRef<(number | null)[]>([null, null, null, null]);
   const activeSlotRef = useRef(0);
   const timeoutIdsRef = useRef<number[]>([]);
@@ -150,6 +151,14 @@ export default function GameBoard({
     setPendingRound(null);
     setRevealingIndex(null);
   }, [clearFlowTimers]);
+
+  const formatRoundFlowError = useCallback((err: unknown) => {
+    const message = err instanceof Error ? err.message : "Round submission failed";
+    if (message.includes("Transaction not confirmed after 30s")) {
+      return "Resolve timed out after 30s. Your guess is committed. Press submit to retry reveal.";
+    }
+    return message;
+  }, []);
 
   useEffect(() => {
     currentInputRef.current = currentInput;
@@ -290,43 +299,22 @@ export default function GameBoard({
     ],
   );
 
-  const handleSubmit = useCallback(async () => {
-    if (gameState.gameOver || flowStage !== "idle") return;
-
-    const nextGuess = currentInputRef.current;
-    const allFilled = nextGuess.every((value) => value !== null);
-    if (!allFilled) {
-      playSFX("error");
-      setShaking(true);
-      window.setTimeout(() => setShaking(false), 300);
-      showToast("Fill all positions");
-      return;
-    }
-
-    const guess = [...(nextGuess as number[])];
-    const runId = flowRunRef.current + 1;
-    flowRunRef.current = runId;
-
-    playSFX("submit");
-    setPendingRound({ guess });
-    setFlowStage("signingCommit");
-
-    try {
-      const commitResult = await onCommitGuess(guess);
-      if (flowRunRef.current !== runId) return;
-
-      setPendingRound((prev) =>
-        prev
-          ? {
-              ...prev,
-              commitTxHash: commitResult.txHash,
-            }
-          : prev,
-      );
+  const resolvePendingGuess = useCallback(
+    async (
+      guess: number[],
+      runId: number,
+      options?: { commitTxHash?: string; initialDelayMs?: number },
+    ) => {
+      setPendingRound({
+        guess,
+        commitTxHash: options?.commitTxHash,
+      });
       setFlowStage("commitSubmitted");
 
-      await wait(700);
-      if (flowRunRef.current !== runId) return;
+      if ((options?.initialDelayMs ?? 0) > 0) {
+        await wait(options?.initialDelayMs ?? 0);
+        if (flowRunRef.current !== runId) return;
+      }
 
       const resolveResult = await onResolveCommittedGuess((progress) => {
         if (flowRunRef.current !== runId) return;
@@ -359,22 +347,109 @@ export default function GameBoard({
 
       resetFlow();
       showToast("Reveal could not be completed", { variant: "error" });
+    },
+    [handleSubmitResult, onProcessRound, onResolveCommittedGuess, resetFlow, showToast],
+  );
+
+  const handleSubmit = useCallback(async () => {
+    if (gameState.gameOver || flowStage !== "idle") return;
+
+    if (gameState.pendingGuess && gameState.pendingRoundIndex != null) {
+      const guess = [...gameState.pendingGuess];
+      const runId = flowRunRef.current + 1;
+      flowRunRef.current = runId;
+
+      playSFX("submit");
+      try {
+        await resolvePendingGuess(guess, runId);
+      } catch (err) {
+        if (flowRunRef.current !== runId) return;
+
+        resetFlow();
+        showToast(formatRoundFlowError(err), { variant: "error" });
+      }
+      return;
+    }
+
+    const nextGuess = currentInputRef.current;
+    const allFilled = nextGuess.every((value) => value !== null);
+    if (!allFilled) {
+      playSFX("error");
+      setShaking(true);
+      window.setTimeout(() => setShaking(false), 300);
+      showToast("Fill all positions");
+      return;
+    }
+
+    const guess = [...(nextGuess as number[])];
+    const runId = flowRunRef.current + 1;
+    flowRunRef.current = runId;
+
+    playSFX("submit");
+    setPendingRound({ guess });
+    setFlowStage("signingCommit");
+
+    try {
+      const commitResult = await onCommitGuess(guess);
+      if (flowRunRef.current !== runId) return;
+      await resolvePendingGuess(guess, runId, {
+        commitTxHash: commitResult.txHash,
+        initialDelayMs: 700,
+      });
     } catch (err) {
       if (flowRunRef.current !== runId) return;
 
       resetFlow();
-      const message = err instanceof Error ? err.message : "Round submission failed";
-      showToast(message, { variant: "error" });
+      showToast(formatRoundFlowError(err), { variant: "error" });
     }
   }, [
     gameState.gameOver,
+    gameState.pendingGuess,
+    gameState.pendingRoundIndex,
     flowStage,
+    formatRoundFlowError,
     onCommitGuess,
-    onResolveCommittedGuess,
-    onProcessRound,
-    handleSubmitResult,
     playSFX,
     resetFlow,
+    resolvePendingGuess,
+    showToast,
+  ]);
+
+  useEffect(() => {
+    if (!gameState.pendingGuess || gameState.pendingRoundIndex == null || gameState.gameOver) {
+      autoResumeKeyRef.current = null;
+      return;
+    }
+
+    if (flowStage !== "idle") return;
+
+    const pendingKey = `${gameState.gameId}:${gameState.pendingRoundIndex}`;
+    if (autoResumeKeyRef.current === pendingKey) return;
+    autoResumeKeyRef.current = pendingKey;
+
+    const guess = [...gameState.pendingGuess];
+    const runId = flowRunRef.current + 1;
+    flowRunRef.current = runId;
+
+    void (async () => {
+      try {
+        await resolvePendingGuess(guess, runId);
+      } catch (err) {
+        if (flowRunRef.current !== runId) return;
+
+        resetFlow();
+        showToast(formatRoundFlowError(err), { variant: "error" });
+      }
+    })();
+  }, [
+    flowStage,
+    formatRoundFlowError,
+    gameState.gameId,
+    gameState.gameOver,
+    gameState.pendingGuess,
+    gameState.pendingRoundIndex,
+    resetFlow,
+    resolvePendingGuess,
     showToast,
   ]);
 

@@ -28,6 +28,7 @@ import {
   buildSettleGameTx,
   getGameRecord,
   getPendingRoundRecord,
+  getRoundRecord,
 } from "@/lib/stellar/contract";
 import { getLatestLedger } from "@/lib/stellar/rpc";
 import { useQueryClient } from "@tanstack/react-query";
@@ -49,7 +50,7 @@ export interface GuessCommitResult {
 
 export interface GuessResolveResult {
   entropy: bigint;
-  txHash: string;
+  txHash?: string;
   resolvedAt: number;
 }
 
@@ -95,6 +96,20 @@ interface GameContextValue {
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const { state: walletState, signTx } = useWallet();
@@ -200,37 +215,69 @@ export function GameProvider({ children }: { children: ReactNode }) {
         throw new Error("Resolve the current committed guess before sending another");
       }
 
+      const gameId = gameState.onChainGameId;
+
       // Compute guess hash BEFORE submitting on-chain
       const guessHashBytes = computeGuessHash(guess);
 
       const txXdr = await buildCommitGuessTx(config, {
         player: walletState.address,
-        gameId: gameState.onChainGameId,
+        gameId,
         guessHash: guessHashBytes,
       });
 
       // Sign with passkey
       const signed = await signTx(txXdr);
-
-      // Submit via relay
-      const relayResponse = await submitRelay(signed);
-      const txHash = extractTxHash(relayResponse);
-
-      // Get round index from confirmed transaction
-      const returnValue = await getTxReturnValue(config, txHash);
-      const { roundIndex } = parseCommitGuessResult(returnValue);
-      const pendingRound = await getPendingRoundRecord(config, gameState.onChainGameId);
-      if (!pendingRound) {
-        throw new Error("Committed round was not readable on-chain");
-      }
-      setPendingRound(guess, roundIndex);
-
-      return {
-        txHash,
-        roundIndex,
-        commitLedger: pendingRound.commitLedger,
-        committedAt: Date.now(),
+      let txHash: string | undefined;
+      const recoverCommittedRound = async (): Promise<GuessCommitResult | null> => {
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const pendingRound = await getPendingRoundRecord(config, gameId);
+          if (pendingRound && bytesEqual(pendingRound.guessHash, guessHashBytes)) {
+            setPendingRound(guess, pendingRound.roundIndex);
+            return {
+              txHash: txHash ?? "",
+              roundIndex: pendingRound.roundIndex,
+              commitLedger: pendingRound.commitLedger,
+              committedAt: Date.now(),
+            };
+          }
+          if (attempt < 3) {
+            await wait(2000);
+          }
+        }
+        return null;
       };
+
+      try {
+        // Submit via relay
+        const relayResponse = await submitRelay(signed);
+        txHash = extractTxHash(relayResponse);
+
+        // Get round index from confirmed transaction
+        const returnValue = await getTxReturnValue(config, txHash);
+        const { roundIndex } = parseCommitGuessResult(returnValue);
+        const pendingRound = await getPendingRoundRecord(config, gameId);
+        if (!pendingRound || !bytesEqual(pendingRound.guessHash, guessHashBytes)) {
+          throw new Error("Committed round was not readable on-chain");
+        }
+        if (pendingRound.roundIndex !== roundIndex) {
+          throw new Error("Committed round index did not match on-chain pending state");
+        }
+        setPendingRound(guess, roundIndex);
+
+        return {
+          txHash,
+          roundIndex,
+          commitLedger: pendingRound.commitLedger,
+          committedAt: Date.now(),
+        };
+      } catch (error) {
+        const recoveredRound = await recoverCommittedRound();
+        if (recoveredRound) {
+          return recoveredRound;
+        }
+        throw error;
+      }
     },
     [config, walletState, gameState, signTx, computeGuessHash, setPendingRound],
   );
@@ -242,8 +289,36 @@ export function GameProvider({ children }: { children: ReactNode }) {
         throw new Error("No active game");
       }
 
-      const pendingRound = await getPendingRoundRecord(config, gameState.onChainGameId);
+      const gameId = gameState.onChainGameId;
+      const trackedRoundIndex = gameState.pendingRoundIndex ?? null;
+      const recoverResolvedRound = async (
+        roundIndex: number,
+        txHash?: string,
+      ): Promise<GuessResolveResult | null> => {
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const resolvedRound = await getRoundRecord(config, gameId, roundIndex);
+          if (resolvedRound) {
+            return {
+              entropy: resolvedRound.entropy,
+              txHash,
+              resolvedAt: Date.now(),
+            };
+          }
+          if (attempt < 3) {
+            await wait(2000);
+          }
+        }
+        return null;
+      };
+
+      const pendingRound = await getPendingRoundRecord(config, gameId);
       if (!pendingRound) {
+        if (trackedRoundIndex != null) {
+          const recoveredRound = await recoverResolvedRound(trackedRoundIndex);
+          if (recoveredRound) {
+            return recoveredRound;
+          }
+        }
         throw new Error("No committed guess is ready to resolve");
       }
 
@@ -256,33 +331,59 @@ export function GameProvider({ children }: { children: ReactNode }) {
           currentLedger: latestLedger.sequence,
           targetLedger,
         });
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await wait(1000);
         latestLedger = await getLatestLedger(config);
       }
 
-      onProgress?.({
-        phase: "submitting_resolve",
-        currentLedger: latestLedger.sequence,
-        targetLedger,
-      });
+      let lastError: unknown;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        let txHash: string | undefined;
+        try {
+          onProgress?.({
+            phase: "submitting_resolve",
+            currentLedger: latestLedger.sequence,
+            targetLedger,
+          });
 
-      const relayResponse = await requestResolveRound(gameState.onChainGameId);
-      const txHash = extractTxHash(relayResponse);
+          const relayResponse = await requestResolveRound(gameId);
+          txHash = extractTxHash(relayResponse);
 
-      onProgress?.({
-        phase: "waiting_confirmation",
-        currentLedger: latestLedger.sequence,
-        targetLedger,
-      });
+          onProgress?.({
+            phase: "waiting_confirmation",
+            currentLedger: latestLedger.sequence,
+            targetLedger,
+          });
 
-      const returnValue = await getTxReturnValue(config, txHash);
-      const { entropy } = parseResolveRoundResult(returnValue);
+          const returnValue = await getTxReturnValue(config, txHash);
+          const { entropy } = parseResolveRoundResult(returnValue);
 
-      return {
-        entropy,
-        txHash,
-        resolvedAt: Date.now(),
-      };
+          return {
+            entropy,
+            txHash,
+            resolvedAt: Date.now(),
+          };
+        } catch (error) {
+          lastError = error;
+
+          const recoveredRound = await recoverResolvedRound(pendingRound.roundIndex, txHash);
+          if (recoveredRound) {
+            return recoveredRound;
+          }
+
+          const stillPending = await getPendingRoundRecord(config, gameId);
+          const canRetry =
+            stillPending != null &&
+            stillPending.roundIndex === pendingRound.roundIndex &&
+            attempt < 2;
+          if (!canRetry) {
+            throw error;
+          }
+
+          await wait(1500 * attempt);
+        }
+      }
+
+      throw lastError instanceof Error ? lastError : new Error("Round resolution failed");
     },
     [config, gameState],
   );
