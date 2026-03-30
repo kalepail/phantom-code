@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+extern crate std;
+
 use soroban_sdk::{
     contract, contractimpl,
     testutils::{Address as _, BytesN as _, Ledger, LedgerInfo},
@@ -7,7 +9,7 @@ use soroban_sdk::{
 };
 
 use crate::types::{Config, Tier, TierConfig};
-use crate::{PhantomGameContract, PhantomGameContractClient};
+use crate::{PhantomError, PhantomGameContract, PhantomGameContractClient};
 
 #[contract]
 pub struct StubVerifier;
@@ -158,6 +160,22 @@ fn test_constructor_sets_config() {
 }
 
 #[test]
+fn test_version_reports_upgradeable_generation() {
+    let (_env, client, _admin, _resolver, _, _) = setup_env();
+    assert_eq!(client.version(), 2);
+}
+
+#[test]
+fn test_upgrade_requires_uploaded_wasm() {
+    let (env, client, _admin, _resolver, _token_client, _) = setup_env();
+    let missing_wasm_hash = BytesN::<32>::random(&env);
+
+    let result = client.try_upgrade(&missing_wasm_hash);
+    assert!(result.is_err());
+    assert_eq!(client.version(), 2);
+}
+
+#[test]
 fn test_start_game_tracks_last_action_ledger() {
     let (env, client, _admin, _resolver, token_client, token_admin_client) = setup_env();
     let player = Address::generate(&env);
@@ -263,6 +281,24 @@ fn test_resolve_round_finalizes_pending_round() {
 
     let pending = client.try_get_pending_round(&game_id);
     assert!(pending.is_err());
+}
+
+#[test]
+fn test_get_round_distinguishes_missing_round_from_missing_game() {
+    let (env, client, _admin, _resolver, _token_client, token_admin_client) = setup_env();
+    let player = Address::generate(&env);
+    fund_player(&token_admin_client, &player, 10_000_000_000);
+
+    let game_id = client.start_game(&player, &Tier::Novice, &100_000_000);
+
+    let missing_round = client.try_get_round(&game_id, &0);
+    assert_eq!(missing_round, Err(Ok(PhantomError::RoundNotFound)));
+
+    let missing_game = client.try_get_round(&999u64, &0);
+    assert_eq!(missing_game, Err(Ok(PhantomError::GameNotFound)));
+
+    let missing_pending = client.try_get_pending_round(&999u64);
+    assert_eq!(missing_pending, Err(Ok(PhantomError::GameNotFound)));
 }
 
 #[test]

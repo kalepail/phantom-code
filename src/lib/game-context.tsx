@@ -96,6 +96,8 @@ interface GameContextValue {
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
+const ROUND_STATE_RECOVERY_ATTEMPTS = 10;
+const ROUND_STATE_RECOVERY_DELAY_MS = 2000;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -230,7 +232,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const signed = await signTx(txXdr);
       let txHash: string | undefined;
       const recoverCommittedRound = async (): Promise<GuessCommitResult | null> => {
-        for (let attempt = 0; attempt < 4; attempt++) {
+        for (let attempt = 0; attempt < ROUND_STATE_RECOVERY_ATTEMPTS; attempt++) {
           const pendingRound = await getPendingRoundRecord(config, gameId);
           if (pendingRound && bytesEqual(pendingRound.guessHash, guessHashBytes)) {
             setPendingRound(guess, pendingRound.roundIndex);
@@ -241,8 +243,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
               committedAt: Date.now(),
             };
           }
-          if (attempt < 3) {
-            await wait(2000);
+          if (attempt < ROUND_STATE_RECOVERY_ATTEMPTS - 1) {
+            await wait(ROUND_STATE_RECOVERY_DELAY_MS);
           }
         }
         return null;
@@ -276,6 +278,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (recoveredRound) {
           return recoveredRound;
         }
+        if (error instanceof Error && error.message.startsWith("Transaction not confirmed after")) {
+          throw new Error(error.message.replace("Transaction", "Commit transaction"), {
+            cause: error,
+          });
+        }
         throw error;
       }
     },
@@ -295,7 +302,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         roundIndex: number,
         txHash?: string,
       ): Promise<GuessResolveResult | null> => {
-        for (let attempt = 0; attempt < 4; attempt++) {
+        for (let attempt = 0; attempt < ROUND_STATE_RECOVERY_ATTEMPTS; attempt++) {
           const resolvedRound = await getRoundRecord(config, gameId, roundIndex);
           if (resolvedRound) {
             return {
@@ -304,8 +311,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
               resolvedAt: Date.now(),
             };
           }
-          if (attempt < 3) {
-            await wait(2000);
+          if (attempt < ROUND_STATE_RECOVERY_ATTEMPTS - 1) {
+            await wait(ROUND_STATE_RECOVERY_DELAY_MS);
           }
         }
         return null;
@@ -376,6 +383,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
             stillPending.roundIndex === pendingRound.roundIndex &&
             attempt < 2;
           if (!canRetry) {
+            if (
+              error instanceof Error &&
+              error.message.startsWith("Transaction not confirmed after")
+            ) {
+              throw new Error(error.message.replace("Transaction", "Resolve transaction"), {
+                cause: error,
+              });
+            }
             throw error;
           }
 

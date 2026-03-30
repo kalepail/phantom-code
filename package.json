@@ -17,7 +17,9 @@
     "test:parity": "npx tsx scripts/test-poseidon2-parity.ts && npx tsx scripts/test-codegen-parity.ts",
     "test:e2e": "node scripts/e2e-smoke.mjs",
     "test:e2e:cdp": "node scripts/e2e-cdp-flow.mjs",
-    "deploy": "pnpm run build && wrangler deploy"
+    "deploy": "./scripts/deploy-worker.sh mainnet",
+    "deploy:worker:mainnet": "./scripts/deploy-worker.sh mainnet",
+    "deploy:worker:testnet:dry": "./scripts/deploy-worker.sh testnet --dry-run"
   },
   "dependencies": {
     "@aztec/bb.js": "=0.87.0",

@@ -3,6 +3,7 @@ import type { AppConfig } from "@/hooks/useConfig";
 import {
   buildContractTx,
   contractRead,
+  ContractReadError,
   scAddress,
   scU64,
   scU32,
@@ -13,6 +14,23 @@ import {
 
 export const PHANTOM_DECIMALS = 7;
 export const STROOPS_PER_PHANTOM = 10_000_000n;
+
+export enum PhantomContractErrorCode {
+  GameNotFound = 3,
+  NoPendingRound = 11,
+  RoundNotFound = 13,
+}
+
+function isExpectedContractReadError(
+  error: unknown,
+  codes: readonly PhantomContractErrorCode[],
+): error is ContractReadError {
+  return (
+    error instanceof ContractReadError &&
+    error.contractErrorCode != null &&
+    codes.includes(error.contractErrorCode as PhantomContractErrorCode)
+  );
+}
 
 /** Convert whole PHANTOM to stroops (contract units) */
 export function toStroops(phantom: number): bigint {
@@ -166,7 +184,6 @@ export async function getPlayerStats(
   const result = await contractRead(config, config.phantomContractId, "get_stats", [
     scAddress(player),
   ]);
-  if (!result) return null;
 
   const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
   return {
@@ -181,8 +198,15 @@ export async function getPlayerStats(
 export async function getGameRecord(config: AppConfig, gameId: bigint): Promise<GameRecord | null> {
   if (!config.phantomContractId) return null;
 
-  const result = await contractRead(config, config.phantomContractId, "get_game", [scU64(gameId)]);
-  if (!result) return null;
+  let result: StellarSdk.xdr.ScVal;
+  try {
+    result = await contractRead(config, config.phantomContractId, "get_game", [scU64(gameId)]);
+  } catch (error) {
+    if (isExpectedContractReadError(error, [PhantomContractErrorCode.GameNotFound])) {
+      return null;
+    }
+    throw error;
+  }
 
   const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
   return {
@@ -203,11 +227,18 @@ export async function getRoundRecord(
 ): Promise<RoundRecord | null> {
   if (!config.phantomContractId) return null;
 
-  const result = await contractRead(config, config.phantomContractId, "get_round", [
-    scU64(gameId),
-    scU32(roundIndex),
-  ]);
-  if (!result) return null;
+  let result: StellarSdk.xdr.ScVal;
+  try {
+    result = await contractRead(config, config.phantomContractId, "get_round", [
+      scU64(gameId),
+      scU32(roundIndex),
+    ]);
+  } catch (error) {
+    if (isExpectedContractReadError(error, [PhantomContractErrorCode.RoundNotFound])) {
+      return null;
+    }
+    throw error;
+  }
 
   const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
   const guessHash =
@@ -229,10 +260,17 @@ export async function getPendingRoundRecord(
 ): Promise<PendingRoundRecord | null> {
   if (!config.phantomContractId) return null;
 
-  const result = await contractRead(config, config.phantomContractId, "get_pending_round", [
-    scU64(gameId),
-  ]);
-  if (!result) return null;
+  let result: StellarSdk.xdr.ScVal;
+  try {
+    result = await contractRead(config, config.phantomContractId, "get_pending_round", [
+      scU64(gameId),
+    ]);
+  } catch (error) {
+    if (isExpectedContractReadError(error, [PhantomContractErrorCode.NoPendingRound])) {
+      return null;
+    }
+    throw error;
+  }
 
   const native = StellarSdk.scValToNative(result) as Record<string, unknown>;
   const guessHash =
@@ -253,7 +291,5 @@ export async function getTokenBalance(config: AppConfig, player: string): Promis
   if (!config.phantomSacId) return 0n;
 
   const result = await contractRead(config, config.phantomSacId, "balance", [scAddress(player)]);
-  if (!result) return 0n;
-
   return BigInt(StellarSdk.scValToNative(result) as string);
 }

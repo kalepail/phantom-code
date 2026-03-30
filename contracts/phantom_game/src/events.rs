@@ -1,4 +1,4 @@
-use soroban_sdk::{symbol_short, Address, Env};
+use soroban_sdk::{symbol_short, Address, BytesN, Env};
 
 use crate::types::Tier;
 
@@ -41,5 +41,12 @@ pub fn emit_signup_bonus(env: &Env, player: &Address, amount: i128) {
     env.events().publish(
         (symbol_short!("signup"), symbol_short!("bonus")),
         (player.clone(), amount),
+    );
+}
+
+pub fn emit_contract_upgraded(env: &Env, new_wasm_hash: &BytesN<32>) {
+    env.events().publish(
+        (symbol_short!("admin"), symbol_short!("upgrade")),
+        new_wasm_hash,
     );
 }

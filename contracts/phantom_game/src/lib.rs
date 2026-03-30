@@ -11,6 +11,8 @@ use soroban_sdk::{contract, contractclient, contractimpl, token, Address, Bytes,
 use errors::PhantomError;
 use types::{Config, Game, PendingRound, RoundData, Stats, Tier, TierConfig};
 
+const CONTRACT_VERSION: u32 = 2;
+
 /// Look up the tier-specific configuration from the global config.
 fn tier_config(config: &Config, tier: &Tier) -> TierConfig {
     match tier {
@@ -40,6 +42,20 @@ impl PhantomGameContract {
     pub fn __constructor(env: Env, config: Config) {
         config.admin.require_auth();
         storage::set_config(&env, &config);
+    }
+
+    /// Returns the contract generation for operational upgrade checks.
+    pub fn version() -> u32 {
+        CONTRACT_VERSION
+    }
+
+    /// Admin-only native Soroban WASM upgrade.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
+        let config = storage::get_config(&env);
+        config.admin.require_auth();
+
+        env.deployer().update_current_contract_wasm(new_wasm_hash.clone());
+        events::emit_contract_upgraded(&env, &new_wasm_hash);
     }
 
     /// Start a new game. Burns the wager from the player's balance.
@@ -203,7 +219,7 @@ impl PhantomGameContract {
         for i in 0..10u32 {
             if i < num_rounds {
                 let round =
-                    storage::get_round(&env, game_id, i).ok_or(PhantomError::GameNotFound)?;
+                    storage::get_round(&env, game_id, i).ok_or(PhantomError::RoundNotFound)?;
                 public_inputs.append(&Bytes::from_array(&env, &round.guess_hash.to_array()));
             } else {
                 public_inputs.append(&Bytes::from_array(&env, &zero_field));
@@ -214,7 +230,7 @@ impl PhantomGameContract {
         for i in 0..10u32 {
             if i < num_rounds {
                 let round =
-                    storage::get_round(&env, game_id, i).ok_or(PhantomError::GameNotFound)?;
+                    storage::get_round(&env, game_id, i).ok_or(PhantomError::RoundNotFound)?;
                 let mut entropy_bytes = [0u8; 32];
                 entropy_bytes[24..32].copy_from_slice(&round.entropy.to_be_bytes());
                 public_inputs.append(&Bytes::from_array(&env, &entropy_bytes));
@@ -365,10 +381,12 @@ impl PhantomGameContract {
     }
 
     pub fn get_round(env: Env, game_id: u64, round_index: u32) -> Result<RoundData, PhantomError> {
-        storage::get_round(&env, game_id, round_index).ok_or(PhantomError::GameNotFound)
+        storage::get_game(&env, game_id).ok_or(PhantomError::GameNotFound)?;
+        storage::get_round(&env, game_id, round_index).ok_or(PhantomError::RoundNotFound)
     }
 
     pub fn get_pending_round(env: Env, game_id: u64) -> Result<PendingRound, PhantomError> {
+        storage::get_game(&env, game_id).ok_or(PhantomError::GameNotFound)?;
         storage::get_pending_round(&env, game_id).ok_or(PhantomError::NoPendingRound)
     }
 

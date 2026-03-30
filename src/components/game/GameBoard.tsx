@@ -154,8 +154,11 @@ export default function GameBoard({
 
   const formatRoundFlowError = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : "Round submission failed";
-    if (message.includes("Transaction not confirmed after 30s")) {
-      return "Resolve timed out after 30s. Your guess is committed. Press submit to retry reveal.";
+    if (message.includes("Resolve transaction not confirmed after")) {
+      return "Resolve is taking longer than expected. Your guess is still committed. Press submit to retry the reveal.";
+    }
+    if (message.includes("Commit transaction not confirmed after")) {
+      return "Commit is taking longer than expected. Do not submit a new guess yet.";
     }
     return message;
   }, []);

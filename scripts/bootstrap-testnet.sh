@@ -26,6 +26,7 @@ ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 NETWORK="testnet"
 DEPLOYER="${STELLAR_DEPLOYER:-deployer}"
 RESOLVER_ADDRESS="${RESOLVER_ADDRESS:-}"
+ISSUER_NAME="${ISSUER_NAME:-${DEPLOYER}-phantom-issuer-$(date -u +%Y%m%d%H%M%S)}"
 
 # Token config
 SIGNUP_BONUS_AMOUNT="${SIGNUP_BONUS_AMOUNT:-10000000000}"     # 1,000 PHANTOM (7 decimals)
@@ -63,13 +64,9 @@ stellar keys fund "$DEPLOYER" --network "$NETWORK" 2>/dev/null || true
 echo ""
 echo "Step 2: Creating PHANTOM SAC token..."
 
-# We need a separate issuer for the classic asset.
-# Check if we already have one stored.
-ISSUER_NAME="${DEPLOYER}-phantom-issuer"
-if ! stellar keys address "$ISSUER_NAME" 2>/dev/null; then
-  stellar keys generate --global "$ISSUER_NAME" --network "$NETWORK"
-  stellar keys fund "$ISSUER_NAME" --network "$NETWORK"
-fi
+# Fresh bootstrap means a fresh issuer and therefore a fresh SAC/admin path.
+stellar keys generate --global "$ISSUER_NAME" --network "$NETWORK" 2>/dev/null || true
+stellar keys fund "$ISSUER_NAME" --network "$NETWORK"
 ISSUER_ADDRESS=$(stellar keys address "$ISSUER_NAME")
 echo "  Issuer: $ISSUER_ADDRESS"
 
@@ -215,6 +212,7 @@ VITE_SESSION_POLICY_CONTRACT_ID=$SESSION_POLICY_CONTRACT_ID
 
 # PHANTOM Token
 VITE_PHANTOM_ASSET=$PHANTOM_ASSET
+VITE_PHANTOM_ISSUER_ADDRESS=$ISSUER_ADDRESS
 
 # Smart Account Kit (set these manually)
 VITE_ACCOUNT_WASM_HASH=${ACCOUNT_WASM_HASH:-}
@@ -241,6 +239,7 @@ PHANTOM_CONTRACT_ID=$PHANTOM_CONTRACT_ID
 PHANTOM_SAC_ID=$PHANTOM_SAC_ID
 VERIFIER_CONTRACT_ID=$VERIFIER_ID
 SESSION_POLICY_CONTRACT_ID=$SESSION_POLICY_CONTRACT_ID
+PHANTOM_ISSUER_ADDRESS=$ISSUER_ADDRESS
 ACCOUNT_WASM_HASH=${ACCOUNT_WASM_HASH:-}
 WEBAUTHN_VERIFIER_ADDRESS=${WEBAUTHN_VERIFIER_ADDRESS:-}
 ED25519_VERIFIER_ADDRESS=$ED25519_VERIFIER_ID
@@ -259,6 +258,10 @@ if [ ! -f "$ROOT_DIR/.dev.vars" ]; then
   cp "$ROOT_DIR/.dev.vars.testnet" "$ROOT_DIR/.dev.vars"
   echo "  .dev.vars created (copy of .dev.vars.testnet)"
 fi
+
+echo ""
+echo "Step 9: Verifying deployed contract..."
+SOURCE="$DEPLOYER" "$SCRIPT_DIR/verify-contract-deployment.sh" testnet
 
 # ── Done ─────────────────────────────────────────────────────────────
 
@@ -284,5 +287,6 @@ echo "Next steps:"
 echo "  1. Copy .env.testnet to .env.local and .dev.vars.testnet to .dev.vars"
 echo "  2. Set VITE_ACCOUNT_WASM_HASH and VITE_WEBAUTHN_VERIFIER_ADDRESS (Smart Account Kit)"
 echo "  3. Set ADMIN_SECRET_KEY in .dev.vars if the resolver should submit resolve_round"
-echo "  4. Start dev: pnpm dev"
+echo "  4. Optionally dry-run the worker deploy: ./scripts/deploy-worker.sh testnet --dry-run"
+echo "  5. Start dev: pnpm dev"
 echo ""

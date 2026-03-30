@@ -3,6 +3,9 @@ import type { AppConfig } from "@/hooks/useConfig";
 import type { SignedWalletTx } from "@/lib/wallet/smart-account";
 import { getRpc } from "./rpc";
 
+const TX_CONFIRMATION_ATTEMPTS = 60;
+const TX_CONFIRMATION_SLEEP_MS = 1000;
+
 export interface RelayResponse {
   // OZ Channels format
   data?: { hash?: string };
@@ -105,23 +108,24 @@ export async function getTxReturnValue(
 ): Promise<StellarSdk.xdr.ScVal> {
   const rpc = getRpc(config);
 
-  // Poll for tx confirmation (max ~30s)
-  const maxAttempts = 15;
-  for (let i = 0; i < maxAttempts; i++) {
-    const result = await rpc.getTransaction(txHash);
-    if (result.status === "SUCCESS") {
-      if (result.returnValue) {
-        return result.returnValue;
-      }
-      throw new Error("Transaction succeeded but has no return value");
+  const result = await rpc.pollTransaction(txHash, {
+    attempts: TX_CONFIRMATION_ATTEMPTS,
+    sleepStrategy: () => TX_CONFIRMATION_SLEEP_MS,
+  });
+
+  if (result.status === "SUCCESS") {
+    if (result.returnValue) {
+      return result.returnValue;
     }
-    if (result.status === "FAILED") {
-      throw new Error("Transaction failed on-chain");
-    }
-    // NOT_FOUND — still pending, wait and retry
-    await new Promise((r) => setTimeout(r, 2000));
+    throw new Error("Transaction succeeded but has no return value");
   }
-  throw new Error("Transaction not confirmed after 30s");
+
+  if (result.status === "FAILED") {
+    throw new Error("Transaction failed on-chain");
+  }
+
+  const timeoutSeconds = Math.floor((TX_CONFIRMATION_ATTEMPTS * TX_CONFIRMATION_SLEEP_MS) / 1000);
+  throw new Error(`Transaction not confirmed after ${timeoutSeconds}s`);
 }
 
 /** Parse start_game return value: game_id: u64 */

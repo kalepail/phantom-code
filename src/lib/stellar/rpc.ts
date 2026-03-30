@@ -3,6 +3,31 @@ import type { AppConfig } from "@/hooks/useConfig";
 
 let _rpc: StellarSdk.rpc.Server | null = null;
 
+export class ContractReadError extends Error {
+  contractId: string;
+  method: string;
+  contractErrorCode?: number;
+
+  constructor(params: {
+    contractId: string;
+    method: string;
+    message: string;
+    contractErrorCode?: number;
+  }) {
+    super(params.message);
+    this.name = "ContractReadError";
+    this.contractId = params.contractId;
+    this.method = params.method;
+    this.contractErrorCode = params.contractErrorCode;
+  }
+}
+
+function parseContractErrorCode(message: string): number | undefined {
+  const match = /Error\(Contract,\s*#(\d+)\)/.exec(message);
+  if (!match) return undefined;
+  return Number.parseInt(match[1], 10);
+}
+
 export function getRpc(config: AppConfig): StellarSdk.rpc.Server {
   if (!_rpc) {
     _rpc = new StellarSdk.rpc.Server(config.rpcUrl, {
@@ -72,7 +97,7 @@ export async function contractRead(
   contractId: string,
   method: string,
   args: StellarSdk.xdr.ScVal[] = [],
-): Promise<StellarSdk.xdr.ScVal | null> {
+): Promise<StellarSdk.xdr.ScVal> {
   const rpc = getRpc(config);
 
   const account = new StellarSdk.Account(
@@ -95,7 +120,17 @@ export async function contractRead(
     return sim.result.retval;
   }
 
-  return null;
+  const message =
+    StellarSdk.rpc.Api.isSimulationError(sim) && sim.error
+      ? sim.error
+      : `Contract read failed for ${method}`;
+
+  throw new ContractReadError({
+    contractId,
+    method,
+    message,
+    contractErrorCode: parseContractErrorCode(message),
+  });
 }
 
 export async function waitForTransaction(

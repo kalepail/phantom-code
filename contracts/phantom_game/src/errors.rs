@@ -16,4 +16,5 @@ pub enum PhantomError {
     RoundPending = 10,
     NoPendingRound = 11,
     ResolveTooEarly = 12,
+    RoundNotFound = 13,
 }
