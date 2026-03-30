@@ -59,3 +59,7 @@ test-results/
 
 # Codex scratch state
 .codex/
+
+# Misc local state
+.agent-browser-sockets/
+.vite-hooks/
